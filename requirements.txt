@@ -1,0 +1,25 @@
+# Flymeeting dependencies, verified for Python 3.12 on Windows.
+# Do not install torch: it conflicts with the bundled Qwen llama.cpp OpenMP runtime.
+
+numpy==1.26.4
+pyaudiowpatch
+keyboard==0.13.5
+pyperclip==1.11.0
+librosa==0.11.0
+soundfile==0.13.1
+
+# FunASR optional engine and model download support.
+funasr_onnx==0.4.2
+jieba==0.42.1
+modelscope==1.30.0
+
+# Qwen3-ASR engine.
+gguf==0.19.0
+onnxruntime==1.24.4
+
+# Whisper optional engine.
+faster-whisper==1.2.1
+
+# Optional phoneme correction.
+pypinyin==0.55.0
+rapidfuzz==3.14.5

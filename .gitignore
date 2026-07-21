@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+
+config.json
+logs/
+records/
+transcripts/
+
+dictionary_local.json
+models/*
+!models/.gitignore
+tools/ffmpeg.exe
+

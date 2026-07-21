@@ -1,0 +1,19 @@
+{
+  "dictionary": {
+    "hotwords": [],
+    "hotwords_whisper": [],
+    "hotwords_phoneme": [],
+    "replacements": [],
+    "replacements_whisper": [],
+    "replacements_qwen": []
+  },
+  "_说明": {
+    "hotwords": "全部引擎共用的正确词形。",
+    "hotwords_whisper": "Whisper 专用的精简热词列表。",
+    "hotwords_phoneme": "音素纠错专用的精选热词列表。",
+    "replacements": "FunASR 转写后的替换规则。",
+    "replacements_whisper": "Whisper 转写后的替换规则。",
+    "replacements_qwen": "Qwen 转写后的替换规则。",
+    "替换规则格式": "每项可使用 {\"from\": \"错词\", \"to\": \"正确词\", \"regex\": false}。"
+  }
+}

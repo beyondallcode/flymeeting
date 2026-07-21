@@ -1,0 +1,39 @@
+{
+  "asr": {
+    "engine": "qwen",
+    "model_variant": "contextual",
+    "use_vad": false,
+    "use_punc": true,
+    "language": "zh",
+    "batch_size_s": 60.0,
+    "qwen": {
+      "model_dir": "",
+      "chunk_size": 80.0,
+      "temperature": 0.0,
+      "llm_use_gpu": true
+    },
+    "whisper": {
+      "model_dir": ""
+    }
+  },
+  "dictionary": {
+    "path": ""
+  },
+  "hotkeys": {
+    "switch_source": "ctrl+alt+m",
+    "discord_sync": "ctrl+shift+m",
+    "toggle_pause": "ctrl+shift+p",
+    "stop_all": ""
+  },
+  "punctuation": {
+    "merge_short_pause": false,
+    "pause_threshold_seconds": 3.0
+  },
+  "seam": {
+    "dedup_forced_cut": false
+  },
+  "output": {
+    "method": "auto",
+    "append_newline": false
+  }
+}
