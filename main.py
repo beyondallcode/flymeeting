@@ -84,6 +84,7 @@ try:
     from app.config import load_config
     from app.funasr_server import FunASRServer
     from app.output import type_text
+    from app.resource_paths import dictionary_path_candidates, resolve_dictionary_path
     from app.text_rules import apply_text_rules, is_noise_text, remove_repeated_noise_fragments
 except ModuleNotFoundError as exc:
     raise SystemExit(
@@ -1111,7 +1112,8 @@ class FlymeetingApp(tk.Tk):
         )
         self.mp3_btn = ttk.Button(bar, text="导出MP3", command=self.export_mp3, state=tk.DISABLED)
         self.mp3_btn.pack(side=tk.LEFT, padx=(0, 8))
-        ttk.Button(bar, text="打开保存目录", command=self.open_records_dir).pack(side=tk.LEFT)
+        ttk.Button(bar, text="打开保存目录", command=self.open_records_dir).pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Button(bar, text="词库", command=self.open_dictionary).pack(side=tk.LEFT)
         self.source_var = tk.StringVar(value="音源: 内录")
         ttk.Label(bar, textvariable=self.source_var).pack(side=tk.RIGHT)
 
@@ -1248,6 +1250,12 @@ class FlymeetingApp(tk.Tk):
         device = self._selected_device(self.current_source)
         if device is None:
             messagebox.showwarning("缺少设备", "没有可用的音源设备。")
+            return
+        try:
+            refreshed = load_config(str(APP_CONFIG_PATH))
+            self.config_data["dictionary"] = refreshed["dictionary"]
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("词库加载失败", f"无法为本场加载词库:\n{exc}")
             return
         try:
             self.stream.switch(device, self.current_source)
@@ -1509,6 +1517,23 @@ class FlymeetingApp(tk.Tk):
         target = self.session_day_dir if self.session_day_dir and self.session_day_dir.exists() else RECORDS_DIR
         target.mkdir(parents=True, exist_ok=True)
         os.startfile(str(target))
+
+    def open_dictionary(self) -> None:
+        dictionary_cfg = self.config_data.get("dictionary") or {}
+        target = resolve_dictionary_path(dictionary_cfg.get("path"), APP_DIR)
+        created = False
+        try:
+            if target is None:
+                target = dictionary_path_candidates(None, APP_DIR)[0]
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(APP_DIR / "dictionary_local.example.json", target)
+                created = True
+            os.startfile(str(target))
+        except OSError as exc:
+            messagebox.showerror("打开词库失败", f"无法创建或打开词库文件:\n{exc}")
+            return
+        prefix = "已创建词库模板" if created else "词库"
+        self._set_status(f"{prefix}：{target}。保存后下一场转写生效。")
 
     def _set_status(self, text: str) -> None:
         """只更新主窗口状态栏；悬浮条保持安静，事件走 _on_transcriber_status。"""
