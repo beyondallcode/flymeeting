@@ -223,8 +223,12 @@ class PhonemeCorrector:
             try:
                 input_processed = [p.info for p in input_phonemes]
             except Exception as e:
-                logger.error(f"[ERROR] Failed to build input_processed: {e}")
-                logger.error(f"[ERROR] input_phonemes details: {[(type(p), p) for p in input_phonemes[:5]]}")
+                # 只记数量与类型，不记音素对象值（可能带出转写正文/词条）
+                logger.error(f"[ERROR] Failed to build input_processed: {type(e).__name__}")
+                logger.error(
+                    f"[ERROR] input_phonemes count={len(input_phonemes)}, "
+                    f"types={ {type(p).__name__ for p in input_phonemes[:5]} }"
+                )
                 raise
 
             # 精筛
