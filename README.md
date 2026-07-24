@@ -232,8 +232,7 @@ Flymeeting 可以和 Discord、Teams、飞书、Zoom 等支持全局快捷键的
 - 日志写入 `logs\flyping_meeting.log`：只记录字数、规则名、路径、设备名与耗时等元数据，**不记录转写正文或词库词条**；可贴到 Issues 时仍请自行复查
 - `config.json` 和 `dictionary_local.json` 是本地私人文件，均被 Git 排除
 - 私人词库不会上传；日志只记录词库路径和条目数量，不记录词条内容
-- 首次安装依赖和按需下载模型需要联网；所选模型已在本地就绪后，默认 Qwen3-ASR 转写过程无需联网
-- 网络行为审计与可选防火墙封锁方案见 [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md)（英文版 [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md)）
+- **网络行为（摘要）**：本软件主动联网的时机只有安装依赖（`pip`）、用户按需用 CLI 下载所选模型（Qwen 从 GitHub 拉取固定大小/SHA 的压缩包，FunASR 走 ModelScope，Whisper 走 Hugging Face），以及在选用 Whisper 且本地模型文件不全时可能联网补下。默认 Qwen3-ASR 等引擎在模型已就绪后，**转写推理全程离线**。日常开会转写不向外部上传音频与识别文字。更细的调用点清单、权重格式说明与可选防火墙封锁方案见 [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md)（英文版 [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md)）
 
 ## 致谢
 

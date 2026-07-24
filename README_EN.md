@@ -230,8 +230,7 @@ Or put `ffmpeg.exe` on `PATH`. FFmpeg is not shipped; missing ffmpeg fails expor
 - Logs go to `logs\flyping_meeting.log`: lengths, rule names, paths, device names, timings—**not** transcript body text or dictionary entries; still review before pasting into Issues
 - `config.json` and `dictionary_local.json` are local private files and gitignored
 - Private dictionaries are never uploaded; logs record dictionary path and entry counts only
-- First-time `pip` and on-demand model downloads need the network; with models ready, default Qwen3-ASR transcription needs no network
-- Network audit and optional firewall steps: [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md) (Chinese), [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md) (English)
+- **Network behavior (summary):** The app only reaches the network when you install dependencies (`pip`), when you deliberately download a chosen model via the CLI (Qwen from a size- and SHA-pinned GitHub zip, FunASR via ModelScope, Whisper via Hugging Face), or when Whisper is selected and local model files are incomplete (online fill-in may run). With models already on disk, **transcription inference stays offline** for the default Qwen3-ASR path and the other engines’ normal local-load path. Day-to-day meeting transcription does not upload audio or recognized text. Full call-site list, weight-format notes, and optional firewall steps: [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md) (English), [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md) (Chinese)
 
 ## Acknowledgements
 
