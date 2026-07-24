@@ -1048,6 +1048,18 @@ class FlymeetingApp(tk.Tk):
         # 服务器构造必须在主线程（FunASR 内部注册 signal 处理器），耗时的模型加载放后台线程
         asr_cfg = self.config_data.get("asr") or {}
         engine = str(asr_cfg.get("engine", "funasr")).strip().lower()
+        if engine == "qwen":
+            self.engine_label = "Qwen3-ASR"
+        elif engine == "whisper":
+            self.engine_label = "Whisper"
+        elif str(asr_cfg.get("model_variant", "standard")).strip().lower() in {
+            "contextual",
+            "hotword",
+            "hotwords",
+        }:
+            self.engine_label = "FunASR 热词增强"
+        else:
+            self.engine_label = "FunASR 小巧"
         if engine == "whisper":
             from app.whisper_server import WhisperServer
 
@@ -1119,7 +1131,12 @@ class FlymeetingApp(tk.Tk):
 
         self.status_var = tk.StringVar(value="正在加载识别模型…")
         status = ttk.Label(root, textvariable=self.status_var, anchor="w")
-        status.grid(row=2, column=0, columnspan=5, sticky="ew", pady=(12, 0))
+        status.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(12, 0))
+        ttk.Label(
+            root,
+            text=f"当前引擎：{self.engine_label}",
+            foreground="#666666",
+        ).grid(row=2, column=4, sticky="e", pady=(12, 0))
 
         hk = self.app_config.get("hotkeys", {})
         sw = hk.get("switch_source", "")
