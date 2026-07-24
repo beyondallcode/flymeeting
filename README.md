@@ -1,10 +1,12 @@
 # Flymeeting
 
+[English](README_EN.md)
+
 > 当前版本：Windows 开发者预览版 v0.1。完成标准是陌生用户能够从零安装、下载模型并跑通一场转写；免配置安装版将随后提供。macOS 不在本次发布范围内。
 
 Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同时支持系统内录与麦克风，把识别结果直接输入当前光标所在窗口，并以不抢焦点的悬浮条控制整场会议。
 
-本文档保证默认的 Qwen3-ASR 路径可以按步骤开箱使用。Whisper 和 FunASR 是保留的高级后端，可通过 `config.json` 的 `asr.engine` 切换，但不在本文展开。
+默认引擎为 Qwen3-ASR。另有 FunASR（小巧 / 热词增强）与 Whisper 可通过命令行下载，并在 `config.json` 的 `asr.engine`（及 FunASR 的 `model_variant`）中切换。v0.1 无图形化模型管理面板；四模型下载与状态查询统一使用命令行。
 
 ## 主要特性
 
@@ -13,6 +15,43 @@ Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同
 - 支持 WASAPI 系统内录和麦克风，会议中可随时切换音源
 - 录音默认不开启，开始前可勾选；转写文稿（MD）同为可选开启
 - 支持私人热词、分引擎替换规则和可选音素纠错
+- 四模型可按需命令行下载；下载一次后全机共用（见下节）
+
+## 模型选择
+
+| 模型 | 特点（作者实测） | 预计下载 | 适合场景 | 下载命令 | 安装落点 |
+| --- | --- | ---: | --- | --- | --- |
+| FunASR 小巧快速 | 体积最小、CPU 流畅；热词和替换词的矫正能力弱于热词增强版 | 约 230MB | 低配电脑、日常中文输入 | `py -3.12 -m app.download_models funasr_standard` | ModelScope 用户级缓存（`~\.cache\modelscope\...`）；下一次、全机共用 |
+| FunASR 热词增强 | 热词、替换词矫正比小巧版强；整体准确率也比 Whisper 高一些 | 约 900MB | 人名、专业术语多，依赖自定义词库 | `py -3.12 -m app.download_models funasr_contextual` | 同上，ModelScope 用户级缓存；下一次、全机共用 |
+| Whisper 多语言 | 多语言覆盖最广；纯中文准确率不及其他几个 | 约 3GB | 外语和多语言内容 | `py -3.12 -m app.download_models whisper` | 默认项目 `models\whisper\`（或配置的 `asr.whisper.model_dir` / 公共目录）；框架缓存形态，下一次、全机共用 |
+| Qwen3-ASR 准确率优先 | 中文和中英混说准确率最高，不考虑资源占用时的最优选（作者日常主力） | 约 2GB | 追求中文转写最高准确率，有独显更佳 | `py -3.12 -m app.download_models qwen` | 机器级共享目录 `C:\Users\Public\FlyModels\Qwen3-ASR\`；下一次、全机共用 |
+
+以上“特点”来自作者数月日常使用的实际体验，不同麦克风和口音下可能有差异，供选择参考。会议转写与键盘听写共用同一套引擎，实测结论同样适用。
+
+查询安装状态（不下载）：
+
+```powershell
+py -3.12 -m app.download_models --status
+```
+
+切换引擎时编辑 `config.json`（由 `config.example.json` 复制）：
+
+| 选用模型 | `asr.engine` | 其他 |
+| --- | --- | --- |
+| Qwen3-ASR | `"qwen"` | 默认；可选 `asr.qwen.model_dir` |
+| Whisper | `"whisper"` | 可选 `asr.whisper.model_dir` |
+| FunASR 小巧 | `"funasr"` | `"model_variant": "standard"` |
+| FunASR 热词增强 | `"funasr"` | `"model_variant": "contextual"` |
+
+修改引擎后需重启 Flymeeting。v0.1 不提供主窗口图形化模型面板；图形化选型与进度条计划在后续版本提供。
+
+发布模型采用固定版本策略，不会静默追随上游最新包。Qwen 下载器锁定 CapsWriter-Offline 的 **Q5_K** 压缩包：**固定 URL、固定大小（1 951 570 656 字节）与固定 SHA-256**（`app/model_manager.py` 中的 `QWEN_MODEL_URL` / `QWEN_MODEL_SIZE` / `QWEN_MODEL_SHA256`）。校验失败会删除损坏临时文件并报错。FunASR 通过 ModelScope 拉取 `funasr_config` 中声明的 revision；Whisper 使用代码内锁定的 Hugging Face 模型 id 与 revision。
+
+## 与 Flyping 的关系
+
+1. **独立可用**：Flymeeting 是独立软件，不需要安装 Flyping。
+2. **同装时共享 Qwen 模型（约省 2GB）**：两产品使用同一套 Qwen3-ASR 三文件（`qwen3_asr_encoder_frontend.onnx`、`qwen3_asr_encoder_backend.onnx`、`qwen3_asr_llm.gguf`）。若已安装 Flyping 并下载过 Qwen，可在 Flymeeting 的 `config.json` 中把 `asr.qwen.model_dir` 指向 Flyping 的模型目录，无需重复下载；也可把三文件放到 `C:\Users\Public\FlyModels\Qwen3-ASR\` 供 Flymeeting 自动查找。**请如实注意**：当前版本的 Flyping **尚未**读取 `FlyModels` 公共目录，共享方向是「Flymeeting 借用 Flyping 已有模型」（用 `model_dir` 指路），反向（Flyping 自动读公共目录）需等 Flyping 后续版本。
+3. **同装时共享词库**：两产品词库 JSON 字段结构相同（`hotwords`、`hotwords_whisper`、`hotwords_phoneme`、`replacements` / `replacements_whisper` / `replacements_qwen` 等）。把 Flymeeting `config.json` 的 `dictionary.path` 指向与 Flyping 同一份词库文件，即可一处维护、两边生效。
 
 ## 环境与硬件要求
 
@@ -52,35 +91,15 @@ py -3.12 -m pip install -r requirements.txt
 
 首次安装依赖可能较久。命令失败时不要只看最后一行，请从终端中查看完整报错。不要额外安装 `torch`；它会和项目内附带的 Qwen llama.cpp OpenMP 运行库冲突。
 
-### 3. 下载并平铺 Qwen3-ASR 模型
+### 3. 下载 Qwen3-ASR 模型（默认引擎）
 
-首选在项目根目录运行一条命令自动下载、校验 SHA256、拍平并安装固定的 Qwen3-ASR q5_k 三文件：
+在项目根目录运行：
 
 ```powershell
-py -3.12 -m app.download_models
+py -3.12 -m app.download_models qwen
 ```
 
-下载量约 1.9 GB，来源是 [CapsWriter-Offline 的 Models 发布页](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models)，安装目标是项目内 `models\Qwen3-ASR\`。下载中断后重新执行同一命令即可续传；校验失败时会删除损坏的临时文件并给出明确错误。
-
-如果自动下载不可用，也可以从发布页手工下载 Qwen3-ASR-1.7B。资产名称通常带有 `q5_k`、`q4_k` 等量化档：
-
-- 独立显卡优先选择 `q5_k`
-- 集成显卡或显存较小时可选择 `q4_k`
-- 任取一档即可，不要同时混放多档文件
-
-解压后三个文件合计通常约 1.8–2.2 GB，量化档不同会有差异。发布页还列有百度网盘、123 网盘等镜像；这些文件由上游提供，并非本仓库托管。
-
-Flymeeting 只识别下面三个固定文件名：
-
-```text
-qwen3_asr_encoder_frontend.onnx
-qwen3_asr_encoder_backend.onnx
-qwen3_asr_llm.gguf
-```
-
-三个文件必须直接平铺在 `Qwen3-ASR` 目录下。推荐的机器共享目录如下。
-
-正确：
+下载量约 1.9 GB，来源是 [CapsWriter-Offline 的 Models 发布页](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models)。下载器会校验固定大小与 SHA-256，将三文件**拍平**安装到机器共享目录：
 
 ```text
 C:\Users\Public\FlyModels\Qwen3-ASR\
@@ -89,32 +108,19 @@ C:\Users\Public\FlyModels\Qwen3-ASR\
 └── qwen3_asr_llm.gguf
 ```
 
-错误——上游压缩包目录被原样嵌套了一层：
+下载中断后重新执行同一命令即可续传；校验失败时会删除损坏的临时文件并给出明确错误。
 
-```text
-C:\Users\Public\FlyModels\Qwen3-ASR\
-└── Qwen3-ASR-1.7B\
-    ├── qwen3_asr_encoder_frontend.onnx
-    ├── qwen3_asr_encoder_backend.onnx
-    └── qwen3_asr_llm.gguf
-```
+如果自动下载不可用，也可从发布页手工下载 Qwen3-ASR-1.7B（资产名通常带 `q5_k`）。Flymeeting 只识别下面三个固定文件名，且必须**直接平铺**在 `Qwen3-ASR` 目录下（不要多嵌套一层 `Qwen3-ASR-1.7B\`）。也可放到项目内 `models\Qwen3-ASR\`。
 
-如果解压后出现第二种结构，请把三个文件复制到上一层 `Qwen3-ASR\`，确认最终名称与固定文件名列表完全一致。也可以使用项目内目录：
+程序查找顺序：
 
-```text
-<项目目录>\models\Qwen3-ASR\
-├── qwen3_asr_encoder_frontend.onnx
-├── qwen3_asr_encoder_backend.onnx
-└── qwen3_asr_llm.gguf
-```
-
-程序按以下三级顺序查找，找到第一套完整文件即停止：
-
-1. `config.json` 的 `asr.qwen.model_dir`（在安装第 4 步才会创建；留空即使用下面的默认目录）
+1. `config.json` 的 `asr.qwen.model_dir`（留空则跳过）
 2. `C:\Users\Public\FlyModels\Qwen3-ASR\`
 3. 项目内 `models\Qwen3-ASR\`
 
-Qwen 官方仓库发布的是原始模型权重；Flymeeting 当前推理链需要 CapsWriter-Offline 转换好的 ONNX + GGUF 三文件，不能直接用原始 Hugging Face 或 ModelScope 目录替代。
+Qwen 官方仓库的原始权重不能直接替代上述 ONNX + GGUF 三文件。
+
+其他引擎见上文「模型选择」；下载完成后修改 `asr.engine` 并重启。
 
 ### 4. 创建本机配置（必做）
 
@@ -122,7 +128,7 @@ Qwen 官方仓库发布的是原始模型权重；Flymeeting 当前推理链需�
 Copy-Item .\config.example.json .\config.json
 ```
 
-漏掉这一步，启动时会立即提示“配置文件不存在”。如果模型已经按第 3 步放到默认目录，复制完成后无需再修改模型路径。
+漏掉这一步，启动时会立即提示“配置文件不存在”。如果模型已经按第 3 步装到公共目录，复制完成后无需再修改模型路径。
 
 `config.json` 是本机私有配置，已被 `.gitignore` 排除，请勿提交。
 
@@ -147,7 +153,7 @@ Copy-Item .\dictionary_local.example.json "$HOME\FlyVocab\dictionary_local.json"
 .\start_meeting.bat
 ```
 
-启动脚本只使用 `py -3.12`。启动失败时查看黑色终端窗口中的完整报错和 `logs\flyping_meeting.log`。如果状态栏提示“模型初始化失败”，回到第 3 步检查三个模型文件是否平铺、名称是否完全一致。
+启动脚本只使用 `py -3.12`。启动失败时查看黑色终端窗口中的完整报错和 `logs\flyping_meeting.log`。如果状态栏提示“模型初始化失败”，回到第 3 步检查模型是否已就绪。
 
 ## 使用
 
@@ -221,12 +227,13 @@ Flymeeting 可以和 Discord、Teams、飞书、Zoom 等支持全局快捷键的
 
 ## 隐私与本地数据
 
-- 会议采集、Qwen3-ASR 模型推理、文字处理和上屏均在本机完成
+- 会议采集、模型推理、文字处理和上屏均在本机完成
 - 录音和文稿仅在勾选相应开关后写入 `records\YYYY-MM-DD\`
-- 日志写入 `logs\flyping_meeting.log`
+- 日志写入 `logs\flyping_meeting.log`：只记录字数、规则名、路径、设备名与耗时等元数据，**不记录转写正文或词库词条**；可贴到 Issues 时仍请自行复查
 - `config.json` 和 `dictionary_local.json` 是本地私人文件，均被 Git 排除
 - 私人词库不会上传；日志只记录词库路径和条目数量，不记录词条内容
-- 首次安装依赖和获取模型需要联网；本地模型准备完整后，Qwen3-ASR 转写过程无需联网
+- 首次安装依赖和按需下载模型需要联网；所选模型已在本地就绪后，默认 Qwen3-ASR 转写过程无需联网
+- 网络行为审计与可选防火墙封锁方案见 [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md)（英文版 [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md)）
 
 ## 致谢
 

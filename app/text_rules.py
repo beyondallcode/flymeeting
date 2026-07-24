@@ -50,7 +50,8 @@ def apply_text_rules(text: str, config: dict[str, Any] | None, engine: str | Non
             try:
                 updated = re.sub(source, target, updated)
             except re.error as exc:
-                logger.warning("Invalid replacement regex skipped: %s (%s)", source, exc)
+                # 不写规则正文（词库保密），只记长度与错误类型
+                logger.warning("跳过无效替换正则: %d 字规则 (%s)", len(source), exc)
                 continue
         else:
             updated = updated.replace(source, target)
@@ -118,7 +119,13 @@ def apply_phoneme_correction(text: str, config: dict[str, Any] | None) -> str:
         return text
 
     for source, hotword, score in result.matchs:
-        logger.info("音素纠错: %s → %s (%.2f)", source, hotword, score)
+        # 只记字数与分数，不写原文或热词正文
+        logger.info(
+            "音素纠错命中: %d 字 → %d 字 (%.2f)",
+            len(source),
+            len(hotword),
+            score,
+        )
     return result.text
 
 

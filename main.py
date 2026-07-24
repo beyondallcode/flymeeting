@@ -735,7 +735,7 @@ class Transcriber:
         if self.dedup_forced_cut and self._prev_forced and self._prev_tail:
             for k in (2, 1):
                 if len(text) > k and len(self._prev_tail) >= k and text[:k] == self._prev_tail[-k:]:
-                    logger.info("强切衔接去重: 删除段首重复字 [%s]", text[:k])
+                    logger.info("强切衔接去重: 删除段首重复 %d 字", k)
                     text = text[k:]
                     break
 
