@@ -1,99 +1,68 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Legacy ModelScope helper retained for compatible FunASR callers."""
+"""Command-line downloader for Flymeeting's pinned Qwen3-ASR model."""
+
+from __future__ import annotations
+
+import argparse
 import logging
 import sys
-from app.funasr_config import MODEL_REVISION
+from pathlib import Path
+
+from app.model_manager import QWEN_MODEL_DIR, QWEN_MODEL_SIZE, QWEN_MODEL_URL, download_qwen
+
 
 logger = logging.getLogger(__name__)
 
 
-def download_model(model_config, progress_callback=None):
-    """下载单个模型（使用 modelscope.snapshot_download，无需 funasr/torch）"""
-    model_name = model_config["name"]
-    model_type = model_config["type"]
+def get_model_cache_path(model_name, revision):
+    """Return an existing FunASR ModelScope cache without downloading anything."""
+    _ = revision
+    short_name = model_name.split("/")[-1]
+    model_dir = Path.home() / ".cache" / "modelscope" / "hub" / "models" / "iic" / short_name
+    if (model_dir / "model_quant.onnx").is_file() or (model_dir / "model.onnx").is_file():
+        logger.info("使用本地 FunASR 缓存模型: %s", model_dir)
+        return str(model_dir)
+    raise FileNotFoundError(
+        f"未找到本地 FunASR 模型缓存：{model_dir}。"
+        "本命令只自动下载默认 Qwen3-ASR；FunASR 请按 README 的高级后端说明手动配置。"
+    )
 
-    try:
-        from modelscope.hub.snapshot_download import snapshot_download
 
-        if progress_callback:
-            progress_callback(model_type, "downloading", 0)
+def _progress_printer():
+    last_message = None
+    last_percent = None
 
-        # 下载到本地缓存目录
-        snapshot_download(model_name, revision=MODEL_REVISION)
+    def progress(stage: str, detail: str, done: int, total: int) -> None:
+        nonlocal last_message, last_percent
+        percent = min(100, int(done * 100 / total)) if total else None
+        message = (stage, detail)
+        if message == last_message and percent == last_percent:
+            return
+        last_message = message
+        last_percent = percent
+        suffix = f" {percent}%" if percent is not None else ""
+        print(f"[{stage}] {detail}{suffix}", flush=True)
 
-        if progress_callback:
-            progress_callback(model_type, "completed", 100)
+    return progress
 
-        return {"success": True, "model": model_type}
-
-    except Exception as e:
-        if progress_callback:
-            progress_callback(model_type, "error", 0, str(e))
-        return {"success": False, "model": model_type, "error": str(e)}
 
 def main(argv=None) -> int:
-    """Explain how models are obtained without importing removed tooling."""
-    _ = argv
-    print(
-        "Flymeeting 不再提供命令行模型管理器。"
-        "请按仓库 README 的“安装”章节下载并放置所需模型文件。",
-        file=sys.stderr,
+    parser = argparse.ArgumentParser(
+        description="下载、校验并安装 Flymeeting 固定版 Qwen3-ASR 三文件"
     )
-    return 1
+    parser.parse_args(argv)
+    print(f"下载来源：{QWEN_MODEL_URL}")
+    print(f"下载大小：约 {QWEN_MODEL_SIZE / 1_000_000_000:.1f} GB")
+    print(f"安装目录：{QWEN_MODEL_DIR}")
+    try:
+        target = download_qwen(_progress_printer())
+    except Exception as exc:  # noqa: BLE001
+        print(f"模型下载失败：{exc}", file=sys.stderr)
+        return 1
+    print(f"Qwen3-ASR 模型已就绪：{target}")
+    return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
-def get_model_cache_path(model_name, revision):
-    """
-    离线优先获取模型路径
-    1. 先检查本地缓存是否存在且完整
-    2. 如果本地存在，直接返回路径（避免联网）
-    3. 如果不存在，才调用 snapshot_download 进行下载
-    """
-    from pathlib import Path
-
-    # 构建本地缓存路径（与Rust端保持一致）
-    home = Path.home()
-    cache_base = home / ".cache" / "modelscope" / "hub" / "models" / "iic"
-
-    # 从完整模型名提取简短名称 (iic/xxx -> xxx)
-    short_name = model_name.split('/')[-1] if '/' in model_name else model_name
-    model_dir = cache_base / short_name
-
-    # 检查模型是否已缓存
-    if model_dir.exists():
-        quant_file = model_dir / "model_quant.onnx"
-        base_file = model_dir / "model.onnx"
-
-        # 只要有一个模型文件存在，就认为缓存有效
-        if quant_file.exists() or base_file.exists():
-            logger.info(f"使用本地缓存模型: {model_dir}")
-            return str(model_dir)
-
-    # 本地不存在，需要下载
-    logger.info(f"本地缓存不存在，开始下载模型: {model_name}")
-    from modelscope.hub.snapshot_download import snapshot_download
-
-    # 使用 ignore_file_pattern 和 local_files_only 参数控制行为
-    try:
-        # 先尝试纯离线模式（不联网）
-        model_dir = snapshot_download(
-            model_name,
-            revision=revision,
-            local_files_only=True  # 仅使用本地文件，不联网
-        )
-        logger.info(f"使用已下载的模型（离线模式）: {model_dir}")
-        return model_dir
-    except Exception as offline_error:
-        logger.warning(f"离线模式失败: {offline_error}，尝试在线下载")
-
-        # 离线失败，进行在线下载
-        model_dir = snapshot_download(
-            model_name,
-            revision=revision,
-        )
-        logger.info(f"模型下载完成: {model_dir}")
-        return model_dir

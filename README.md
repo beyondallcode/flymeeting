@@ -1,5 +1,7 @@
 # Flymeeting
 
+> 当前版本：Windows 开发者预览版 v0.1。完成标准是陌生用户能够从零安装、下载模型并跑通一场转写；免配置安装版将随后提供。macOS 不在本次发布范围内。
+
 Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同时支持系统内录与麦克风，把识别结果直接输入当前光标所在窗口，并以不抢焦点的悬浮条控制整场会议。
 
 本文档保证默认的 Qwen3-ASR 路径可以按步骤开箱使用。Whisper 和 FunASR 是保留的高级后端，可通过 `config.json` 的 `asr.engine` 切换，但不在本文展开。
@@ -9,7 +11,7 @@ Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同
 - 本地 ASR 转写，模型就绪后无需把会议音频上传到云端
 - 识别文字直接上屏，悬浮条点击时不抢走当前窗口焦点
 - 支持 WASAPI 系统内录和麦克风，会议中可随时切换音源
-- WAV 录音与 Markdown 转写文稿分别按场次开关，默认均不保存
+- 录音默认不开启，开始前可勾选；转写文稿（MD）同为可选开启
 - 支持私人热词、分引擎替换规则和可选音素纠错
 
 ## 环境与硬件要求
@@ -52,7 +54,15 @@ py -3.12 -m pip install -r requirements.txt
 
 ### 3. 下载并平铺 Qwen3-ASR 模型
 
-从 [CapsWriter-Offline 的 Models 发布页](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models)下载 Qwen3-ASR-1.7B 模型。资产名称通常带有 `q5_k`、`q4_k` 等量化档：
+首选在项目根目录运行一条命令自动下载、校验 SHA256、拍平并安装固定的 Qwen3-ASR q5_k 三文件：
+
+```powershell
+py -3.12 -m app.download_models
+```
+
+下载量约 1.9 GB，来源是 [CapsWriter-Offline 的 Models 发布页](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models)，安装目标是项目内 `models\Qwen3-ASR\`。下载中断后重新执行同一命令即可续传；校验失败时会删除损坏的临时文件并给出明确错误。
+
+如果自动下载不可用，也可以从发布页手工下载 Qwen3-ASR-1.7B。资产名称通常带有 `q5_k`、`q4_k` 等量化档：
 
 - 独立显卡优先选择 `q5_k`
 - 集成显卡或显存较小时可选择 `q4_k`
@@ -143,7 +153,7 @@ Copy-Item .\dictionary_local.example.json "$HOME\FlyVocab\dictionary_local.json"
 
 1. 启动后等待状态栏出现：`就绪。选择设备后点“开始转写”。` 模型就绪后，右下角会出现常驻悬浮条。
 2. 如果内录或麦克风下拉框为空，先点击 `刷新`，再检查 Windows 的麦克风/录音权限和设备状态。
-3. 选择要使用的内录设备或麦克风，并设置两个互不影响的保存选项：
+3. 选择要使用的内录设备或麦克风，并设置两个互不影响的可选保存项。录音默认不开启，开始前可勾选；转写文稿（MD）同样按需开启：
    - `开始时录音 (WAV)`：勾选后从开场起保存 WAV；不勾选仍会正常转写。
    - `保存转写文稿 (MD)`：勾选后保存本场 Markdown 文稿；不勾选仍会正常上屏。
 4. **开始前先把光标放进目标输入窗口**，例如文档编辑区或聊天输入框。识别文字会打到当前光标处；光标不在目标窗口，文字就会进入错误位置。
@@ -183,11 +193,19 @@ WAV 和 Markdown 开关都在点击“开始转写”时读取一次。勾选保
 
 组合键采用 `keyboard` Python 包支持的写法，例如 `ctrl+alt+k`、`ctrl+shift+f10`。修改后重启 Flymeeting 生效。热键无响应时，可尝试以管理员身份运行 Flymeeting，或换成没有被其他软件占用的组合键。
 
-## Discord 联动
+## 与语音软件联动
 
-默认 Discord 联动键是 `ctrl+shift+m`，只在 Discord 位于前台时生效。例如平时采集 Discord 的系统内录，当你切到 Discord 前台准备发言，按联动键即可切到麦克风；再次按下可切回系统内录。
+Flymeeting 可以和 Discord、Teams、飞书、Zoom 等支持全局快捷键的语音软件共用一个“开麦/闭麦”组合键。核心做法是把语音软件的“切换静音”或“切换发言”快捷键，与 Flymeeting 的 `switch_source` 设为同一组合键。
 
-这个热键只切换 Flymeeting 的音源，不会操作 Discord 本身。Discord 不在前台时按键不会改变 Flymeeting 的音源。
+以 `ctrl+alt+m` 为例：
+
+1. 在语音软件的键位设置中，把“切换静音/发言”设置为 `ctrl+alt+m`。
+2. 在 Flymeeting 的 `config.json` 中，把 `hotkeys.switch_source` 设置为 `"ctrl+alt+m"`。
+3. 重启 Flymeeting，开会时先让 Flymeeting 使用系统内录。
+4. 按一下组合键：语音软件开麦，同时 Flymeeting 切到麦克风转写自己的发言。
+5. 再按一下：语音软件闭麦，同时 Flymeeting 切回内录继续转写会议声音。
+
+语音软件侧必须使用“切换（toggle）”式按键，不能使用“按住说话”。同时确认组合键没有被其他软件占用。
 
 ## 导出 MP3
 
@@ -210,8 +228,18 @@ WAV 和 Markdown 开关都在点击“开始转写”时读取一次。勾选保
 - 私人词库不会上传；日志只记录词库路径和条目数量，不记录词条内容
 - 首次安装依赖和获取模型需要联网；本地模型准备完整后，Qwen3-ASR 转写过程无需联网
 
-## License 与致谢
+## 致谢
+
+感谢 [233stone](https://github.com/233stone) 开源 [vocotype-cli](https://github.com/233stone/vocotype-cli)，为 Flyping 及由其拆分而来的 Flymeeting 提供了最初的项目基础。
+
+感谢 [HaujetZhao](https://github.com/HaujetZhao) 开源 [CapsWriter-Offline](https://github.com/HaujetZhao/CapsWriter-Offline)，Flymeeting 的 Qwen3-ASR 接入和音素模糊纠错受益于其工作。
+
+## License
 
 Flymeeting 项目源码以 [GNU General Public License v3.0](LICENSE) 发布。
 
-`app/qwen_asr/` 的 Qwen 推理代码以及 `app/phoneme_fix/` 的部分代码移植自 [CapsWriter-Offline](https://github.com/HaujetZhao/CapsWriter-Offline)，由 Haujet Zhao 以 MIT License 发布；其原始许可声明保留在 [`app/qwen_asr/LICENSE-CapsWriter-Offline.txt`](app/qwen_asr/LICENSE-CapsWriter-Offline.txt)。这些上游文件继续受其 MIT 声明约束，本仓库其余 Flymeeting 代码受 GPLv3 约束。
+本仓保留了从 Flyping 带入的 [vocotype-cli](https://github.com/233stone/vocotype-cli) 血缘，相关上游代码采用 Apache License 2.0，许可证副本见 [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)。
+
+`app/qwen_asr/` 的 Qwen 推理代码以及 `app/phoneme_fix/` 的部分代码移植自 [CapsWriter-Offline](https://github.com/HaujetZhao/CapsWriter-Offline)，由 Haujet Zhao 以 MIT License 发布；其原始许可声明保留在 [`app/qwen_asr/LICENSE-CapsWriter-Offline.txt`](app/qwen_asr/LICENSE-CapsWriter-Offline.txt)。
+
+完整的第三方归属与覆盖范围见 [`NOTICE`](NOTICE)。上述第三方文件继续受各自许可证约束，本仓库其余 Flymeeting 代码受 GPLv3 约束。

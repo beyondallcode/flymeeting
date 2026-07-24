@@ -1,0 +1,27 @@
+Flymeeting
+Copyright (C) 2026 Flymeeting contributors
+
+本项目以 GNU General Public License v3.0 发布，许可证全文见 LICENSE 文件。
+
+========================================
+上游与致谢 / Upstream & Acknowledgements
+========================================
+
+1. vocotype-cli (Apache License 2.0)
+   https://github.com/233stone/vocotype-cli
+   Flymeeting 从 Flyping 独立拆分而来；Flyping 的 NOTICE 声明其最初基于
+   vocotype-cli 修改开发。本仓保留了多份由 Flyping 带入的相关模块，
+   因此继续保留 233stone/vocotype-cli 的上游归属。上游许可证副本见
+   LICENSES/Apache-2.0.txt。感谢原作者 233stone。
+
+2. CapsWriter-Offline (MIT License)
+   https://github.com/HaujetZhao/CapsWriter-Offline
+   本项目的 Qwen3-ASR 推理代码（app/qwen_asr/）与音素模糊纠错
+   （app/phoneme_fix/）移植自 CapsWriter-Offline，遵循其 MIT 许可证。
+   许可证副本见 app/qwen_asr/LICENSE-CapsWriter-Offline.txt。
+   感谢原作者 HaujetZhao。
+
+3. Qwen3-ASR 模型
+   Flymeeting 下载器固定获取 CapsWriter-Offline Models Release 中的
+   Qwen3-ASR-1.7B-q5_k.zip，并校验固定大小与 SHA-256。模型文件不随
+   本仓库分发，由用户按 README 指引自行下载。
