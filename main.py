@@ -524,6 +524,7 @@ class Transcriber:
         self.server = server
         self.on_status = on_status
         self.backup_path: Optional[Path] = None  # 当前场次的文本文件，会话开始时设置
+        self.save_transcript = True  # 会话开始时从主窗口开关读取一次
         self._queue: "queue.Queue[Optional[tuple[np.ndarray, dict]]]" = queue.Queue(maxsize=10)
         self._thread: Optional[threading.Thread] = None
         self._running = threading.Event()
@@ -783,6 +784,8 @@ class Transcriber:
         self.on_status(f"{state}: {len(text)} 字")
 
     def _backup(self, text: str) -> None:
+        if not self.save_transcript:
+            return
         path = self.backup_path
         if path is None:
             TRANSCRIPTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -807,7 +810,7 @@ def _round_rect(canvas: tk.Canvas, x1: int, y1: int, x2: int, y2: int, r: int, *
 
 
 class FloatingBar:
-    """????????????????????????WS_EX_NOACTIVATE??"""
+    """不抢焦点的悬浮控制条；Windows 下额外应用 WS_EX_NOACTIVATE。"""
 
     BG = "#1c1c1e"
     BORDER = "#3a3a3c"
@@ -875,7 +878,7 @@ class FloatingBar:
                 takefocus=0, bd=0, highlightthickness=0, cursor="hand2",
             )
 
-        self.dir_btn = make_btn("目录", on_open_dir, self.SRC_ACTIVE, 5)
+        self.dir_btn = make_btn("目录", on_open_dir, self.BTN_BG, 5)
         self.dir_btn.pack(side=tk.LEFT, padx=(0, 4))
         self.src_mic_btn = make_btn("麦克风", self._toggle_mic, self.BTN_BG, 6)
         self.src_mic_btn.pack(side=tk.LEFT, padx=(0, 4))
@@ -984,7 +987,7 @@ class FloatingBar:
 
 
     def _apply_noactivate(self) -> None:
-        """??????????????????????????"""
+        """在 Windows 上设置悬浮条为置顶且点击时不激活窗口。"""
         try:
             GWL_EXSTYLE = -20
             WS_EX_NOACTIVATE = 0x08000000
@@ -994,7 +997,7 @@ class FloatingBar:
             style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
             user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOPMOST)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("???????????: %s", exc)
+            logger.warning("悬浮条不抢焦点样式应用失败: %s", exc)
 
     def _start_drag(self, event: tk.Event) -> None:
         self._drag_origin = (event.x_root - self.win.winfo_x(), event.y_root - self.win.winfo_y())
@@ -1021,8 +1024,8 @@ class FlymeetingApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("Flymeeting")
-        self.geometry("880x210")
-        self.minsize(760, 190)
+        self.geometry("880x180")
+        self.minsize(760, 180)
 
         self.config_data = load_config(str(APP_CONFIG_PATH))
         validate_runtime_dependencies(self.config_data)
@@ -1102,6 +1105,10 @@ class FlymeetingApp(tk.Tk):
         self.start_btn.pack(side=tk.LEFT, padx=(0, 8))
         self.record_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text="开始时录音 (WAV)", variable=self.record_var).pack(side=tk.LEFT, padx=(0, 8))
+        self.transcript_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(bar, text="保存转写文稿 (MD)", variable=self.transcript_var).pack(
+            side=tk.LEFT, padx=(0, 8)
+        )
         self.mp3_btn = ttk.Button(bar, text="导出MP3", command=self.export_mp3, state=tk.DISABLED)
         self.mp3_btn.pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(bar, text="打开保存目录", command=self.open_records_dir).pack(side=tk.LEFT)
@@ -1120,7 +1127,7 @@ class FlymeetingApp(tk.Tk):
             root,
             text="模型就绪后右下角出现常驻悬浮条（不抢焦点，可拖动），点绿色 [开始] 或点空白处即可开始。\n"
             f"热键: {sw or '无'} 切音源 / {ds or '无'} Discord 前台时联动切 / {pa or '无'} 停·续转写"
-            "（config.json 可改）。录音和文本按场次存到 records\\日期\\ 下。",
+            "（config.json 可改）。勾选 WAV 或 MD 后，对应文件按场次存到 records\\日期\\ 下。",
             foreground="#666666",
             justify="left",
         )
@@ -1252,7 +1259,12 @@ class FlymeetingApp(tk.Tk):
         self.session_day_dir = RECORDS_DIR / stamp.strftime("%Y-%m-%d")
         self.session_wavs = []
         if self.transcriber is not None:
-            self.transcriber.backup_path = self.session_day_dir / f"{stamp.strftime('%H-%M-%S')}-transcript.md"
+            self.transcriber.save_transcript = bool(self.transcript_var.get())
+            self.transcriber.backup_path = (
+                self.session_day_dir / f"{stamp.strftime('%H-%M-%S')}-transcript.md"
+                if self.transcriber.save_transcript
+                else None
+            )
 
         self.active = True
         self.paused = False

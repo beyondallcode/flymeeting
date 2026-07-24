@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Backward-compatible selective model downloader.
-
-Normal users should use the GUI model manager. This module intentionally has
-no "download everything" default: a model id must be selected explicitly.
-"""
-import argparse
+"""Legacy ModelScope helper retained for compatible FunASR callers."""
 import logging
 import sys
-import json
 from app.funasr_config import MODEL_REVISION
-from app.logging_config import setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -40,55 +33,17 @@ def download_model(model_config, progress_callback=None):
         return {"success": False, "model": model_type, "error": str(e)}
 
 def main(argv=None) -> int:
-    """Download, inspect or remove one explicitly selected model."""
-    from app.model_manager import MODEL_SPECS, download, installed_size, is_installed, remove
-
-    parser = argparse.ArgumentParser(description="Flymeeting 按需模型管理（一次只处理一个模型）")
-    parser.add_argument("action", choices=("list", "download", "delete"))
-    parser.add_argument("model", nargs="?", choices=tuple(MODEL_SPECS))
-    args = parser.parse_args(argv)
-    if args.action != "list" and not args.model:
-        parser.error("download/delete 必须指定一个模型 id")
-
-    if args.action == "list":
-        payload = {
-            key: {
-                "name": spec.name,
-                "installed": is_installed(key),
-                "installed_bytes": installed_size(key),
-                "download_size": spec.download_size,
-                "advantage": spec.advantage,
-            }
-            for key, spec in MODEL_SPECS.items()
-        }
-        # Keep CLI JSON ASCII-safe: English Windows runners and legacy consoles
-        # may use a charmap codec that cannot encode Chinese model metadata.
-        print(json.dumps(payload, ensure_ascii=True, indent=2))
-        return 0
-
-    if args.action == "delete":
-        released = remove(args.model)
-        print(json.dumps({"success": True, "model": args.model, "released_bytes": released}, ensure_ascii=True))
-        return 0
-
-    def progress(stage, detail, done, total):
-        print(json.dumps({"stage": stage, "detail": detail, "done": done, "total": total}, ensure_ascii=True))
-        sys.stdout.flush()
-
-    download(args.model, progress)
-    print(json.dumps({"success": True, "model": args.model}, ensure_ascii=True))
-    return 0
+    """Explain how models are obtained without importing removed tooling."""
+    _ = argv
+    print(
+        "Flymeeting 不再提供命令行模型管理器。"
+        "请按仓库 README 的“安装”章节下载并放置所需模型文件。",
+        file=sys.stderr,
+    )
+    return 1
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception as e:
-        error_result = {
-            "success": False,
-            "error": str(e)
-        }
-        print(json.dumps(error_result, ensure_ascii=True))
-        sys.exit(1)
+    sys.exit(main())
 
 
 def get_model_cache_path(model_name, revision):

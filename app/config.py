@@ -1,4 +1,4 @@
-"""Configuration helpers for the speak-keyboard runtime."""
+"""Configuration helpers for the Flymeeting runtime."""
 
 from __future__ import annotations
 
