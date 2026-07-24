@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import hashlib
+import shutil
 import tempfile
 import types
 import unittest
 import sys
+import zipfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -179,6 +182,122 @@ class WhisperModelManagerTests(unittest.TestCase):
         self.assertEqual(
             WhisperServer(whisper_config={"model_dir": str(explicit)}).models_dir,
             explicit,
+        )
+
+
+class QwenModelManagerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        self.public_dir = self.root / "public" / "FlyModels" / "Qwen3-ASR"
+        self.project_dir = self.root / "project" / "models" / "Qwen3-ASR"
+        self.patches = [
+            patch.object(model_manager, "QWEN_DOWNLOAD_DIR", self.public_dir),
+            patch.object(model_manager, "QWEN_PROJECT_DIR", self.project_dir),
+        ]
+        for item in self.patches:
+            item.start()
+
+    def tearDown(self) -> None:
+        for item in reversed(self.patches):
+            item.stop()
+        self.temp_dir.cleanup()
+
+    @staticmethod
+    def _write_model(target: Path) -> None:
+        target.mkdir(parents=True, exist_ok=True)
+        for filename in model_manager.QWEN_MODEL_MEMBERS.values():
+            (target / filename).write_bytes(b"fake-qwen")
+
+    def _make_bundle(self) -> Path:
+        bundle_path = self.root / "tiny-qwen.zip"
+        with zipfile.ZipFile(bundle_path, "w") as bundle:
+            for index, member in enumerate(model_manager.QWEN_MODEL_MEMBERS):
+                bundle.writestr(member, f"fake-model-{index}".encode())
+        return bundle_path
+
+    def test_nested_bundle_is_flattened_into_public_directory(self) -> None:
+        bundle = self._make_bundle()
+        digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+        with (
+            patch.object(model_manager, "QWEN_MODEL_URL", bundle.as_uri()),
+            patch.object(model_manager, "QWEN_MODEL_SIZE", bundle.stat().st_size),
+            patch.object(model_manager, "QWEN_MODEL_SHA256", digest),
+        ):
+            result = model_manager.download("qwen")
+
+        self.assertEqual(result, self.public_dir)
+        self.assertEqual(
+            {item.name for item in result.iterdir()},
+            set(model_manager.QWEN_MODEL_MEMBERS.values()),
+        )
+        self.assertFalse((result / "Qwen3-ASR-1.7B").exists())
+        self.assertFalse(self.project_dir.exists())
+        self.assertTrue(model_manager.is_installed("qwen"))
+
+    def test_bad_sha_is_clear_and_removes_partial_file(self) -> None:
+        bundle = self._make_bundle()
+        with (
+            patch.object(model_manager, "QWEN_MODEL_URL", bundle.as_uri()),
+            patch.object(model_manager, "QWEN_MODEL_SIZE", bundle.stat().st_size),
+            patch.object(model_manager, "QWEN_MODEL_SHA256", "0" * 64),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "SHA256"):
+                model_manager.download("qwen")
+
+        self.assertFalse(list(self.root.rglob("*.part")))
+        self.assertFalse(self.public_dir.exists())
+        self.assertFalse(self.project_dir.exists())
+
+    def test_each_qwen_lookup_level_is_read_only_and_skips_download(self) -> None:
+        explicit = self.root / "configured" / "Qwen3-ASR"
+        cases = (
+            ("explicit", explicit, explicit),
+            ("public", self.public_dir, self.public_dir),
+            ("project", self.project_dir, self.project_dir),
+        )
+        for name, ready_path, expected in cases:
+            with self.subTest(name=name):
+                for candidate in (explicit, self.public_dir, self.project_dir):
+                    shutil.rmtree(candidate, ignore_errors=True)
+                self._write_model(ready_path)
+                with patch.object(model_manager, "_download_file") as download_file:
+                    result = model_manager.download_qwen(
+                        explicit_path=explicit if name == "explicit" else None
+                    )
+                self.assertEqual(result, expected)
+                self.assertTrue(
+                    model_manager.is_installed(
+                        "qwen",
+                        qwen_explicit_path=explicit if name == "explicit" else None,
+                    )
+                )
+                download_file.assert_not_called()
+
+    def test_incomplete_explicit_and_project_paths_are_not_overwritten(self) -> None:
+        explicit = self.root / "configured" / "Qwen3-ASR"
+        explicit.mkdir(parents=True)
+        self.project_dir.mkdir(parents=True)
+        (explicit / "keep.txt").write_text("external", encoding="utf-8")
+        (self.project_dir / "keep.txt").write_text("project", encoding="utf-8")
+        bundle = self._make_bundle()
+        digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+
+        with (
+            patch.object(model_manager, "QWEN_MODEL_URL", bundle.as_uri()),
+            patch.object(model_manager, "QWEN_MODEL_SIZE", bundle.stat().st_size),
+            patch.object(model_manager, "QWEN_MODEL_SHA256", digest),
+        ):
+            result = model_manager.download_qwen(explicit_path=explicit)
+
+        self.assertEqual(result, self.public_dir)
+        self.assertEqual(
+            (explicit / "keep.txt").read_text(encoding="utf-8"),
+            "external",
+        )
+        self.assertEqual(
+            (self.project_dir / "keep.txt").read_text(encoding="utf-8"),
+            "project",
         )
 
 
