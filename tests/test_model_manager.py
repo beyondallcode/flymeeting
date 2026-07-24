@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import tempfile
+import types
 import unittest
+import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from app import model_manager
+from app import resource_paths
+from app.whisper_server import WhisperServer
 
 
 class FunASRModelManagerTests(unittest.TestCase):
@@ -77,6 +81,105 @@ class FunASRModelManagerTests(unittest.TestCase):
     def test_funasr_requires_shared_punctuation_for_installed_status(self) -> None:
         self._write_model(model_manager.ASR_MODEL_STANDARD)
         self.assertFalse(model_manager.is_installed("funasr_standard"))
+
+
+class WhisperModelManagerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        self.public_root = self.root / "public" / "FlyModels"
+        self.project_root = self.root / "project"
+        self.public_dir = self.public_root / "whisper"
+        self.project_dir = self.project_root / "models" / "whisper"
+        self.patches = [
+            patch.object(model_manager, "WHISPER_PUBLIC_DIR", self.public_dir),
+            patch.object(model_manager, "WHISPER_PROJECT_DIR", self.project_dir),
+            patch.object(resource_paths, "PUBLIC_MODEL_ROOT", self.public_root),
+            patch.object(resource_paths, "PROJECT_ROOT", self.project_root),
+        ]
+        for item in self.patches:
+            item.start()
+
+    def tearDown(self) -> None:
+        for item in reversed(self.patches):
+            item.stop()
+        self.temp_dir.cleanup()
+
+    @staticmethod
+    def _write_cached_model(target: Path) -> None:
+        snapshot = (
+            target
+            / model_manager.WHISPER_REPO_CACHE_NAME
+            / "snapshots"
+            / model_manager.DEFAULT_WHISPER_REVISION
+        )
+        snapshot.mkdir(parents=True, exist_ok=True)
+        (snapshot / "model.bin").write_bytes(b"fake-whisper")
+
+    def _fake_faster_whisper_modules(self, download_mock: Mock):
+        package = types.ModuleType("faster_whisper")
+        package.__path__ = []
+        utils = types.ModuleType("faster_whisper.utils")
+        utils.download_model = download_mock
+        return patch.dict(
+            sys.modules,
+            {
+                "faster_whisper": package,
+                "faster_whisper.utils": utils,
+            },
+        )
+
+    def test_download_uses_same_project_fallback_as_whisper_server(self) -> None:
+        def fake_download(model_id, *, cache_dir, revision):
+            self.assertEqual(model_id, model_manager.DEFAULT_WHISPER_MODEL)
+            self.assertEqual(cache_dir, str(self.project_dir))
+            self.assertEqual(revision, model_manager.DEFAULT_WHISPER_REVISION)
+            self._write_cached_model(Path(cache_dir))
+
+        download_mock = Mock(side_effect=fake_download)
+        with self._fake_faster_whisper_modules(download_mock):
+            result = model_manager.download("whisper")
+
+        server = WhisperServer(whisper_config={"model_dir": ""})
+        self.assertEqual(result, self.project_dir)
+        self.assertEqual(server.models_dir, self.project_dir)
+        self.assertTrue(model_manager.is_installed("whisper"))
+        download_mock.assert_called_once()
+
+    def test_existing_public_cache_is_selected_and_skips_download(self) -> None:
+        self._write_cached_model(self.public_dir)
+        download_mock = Mock()
+
+        with self._fake_faster_whisper_modules(download_mock):
+            result = model_manager.download("whisper")
+
+        server = WhisperServer(whisper_config={"model_dir": ""})
+        self.assertEqual(result, self.public_dir)
+        self.assertEqual(server.models_dir, self.public_dir)
+        download_mock.assert_not_called()
+
+    def test_existing_explicit_directory_has_highest_priority(self) -> None:
+        explicit = self.root / "configured-whisper"
+        explicit.mkdir()
+        (explicit / "model.bin").write_bytes(b"fake-direct-model")
+
+        self.assertTrue(
+            model_manager.is_installed(
+                "whisper",
+                whisper_explicit_path=explicit,
+            )
+        )
+        self.assertEqual(
+            model_manager.installed_path(
+                "whisper",
+                whisper_explicit_path=explicit,
+            ),
+            explicit,
+        )
+        self.assertEqual(
+            WhisperServer(whisper_config={"model_dir": str(explicit)}).models_dir,
+            explicit,
+        )
 
 
 if __name__ == "__main__":
