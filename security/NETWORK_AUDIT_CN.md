@@ -14,7 +14,7 @@ Flymeeting 的语音识别使用本地模型文件。选定的模型安装完成
 
 可复现的静态步骤：
 
-1. 在项目根目录安装 `requirements.txt`（使用 `py -3.12`）。
+1. 用 `install.bat` 将 `requirements.txt` 安装到项目 `.venv`（或 `.venv\Scripts\python.exe -m pip install -r requirements.txt`）。
 2. 在仓库内搜索：`rg -n "urlopen|snapshot_download|download_model|local_files_only|https://" app main.py`。
 3. 对照下文表格中的文件与行号（行号随代码变更可能漂移，升级后请重扫）。
 
@@ -35,10 +35,10 @@ Flymeeting 的语音识别使用本地模型文件。选定的模型安装完成
 
 | 组件 | 具备联网能力的位置（本仓库） | 何时会被触达 | 禁用或遏制方法 |
 | --- | --- | --- | --- |
-| 安装 Python 依赖 | 用户执行 `py -3.12 -m pip install -r requirements.txt`（不在应用源码内） | 首次安装或升级依赖时。 | 离线 wheel / 内网镜像；装完再启用防火墙。 |
-| Qwen CLI 下载 | `app/model_manager.py`：`QWEN_MODEL_URL`（约 33–36 行，默认 `https://github.com/HaujetZhao/CapsWriter-Offline/releases/download/models/Qwen3-ASR-1.7B-q5_k.zip`）；`QWEN_MODEL_SIZE = 1_951_570_656`（37 行）；`QWEN_MODEL_SHA256`（38 行）；`urllib.request.urlopen`（244–245 行）；安装入口 `download_qwen` / `download`（345–453 行） | 仅当用户运行 `py -3.12 -m app.download_models qwen`（或等价调用 `download("qwen")`）且本地尚无完整三文件。 | 先完成下载再封锁出站；封锁期间不要执行下载命令。可用环境变量 `FLYMEETING_QWEN_MODEL_URL` 覆盖 URL（仍应自行保证哈希一致）。 |
-| FunASR CLI 下载 | `app/model_manager.py`：`_download_funasr`（310–322 行）调用 `modelscope.hub.snapshot_download.snapshot_download`；revision 来自 `app/funasr_config.py` 的 `MODEL_REVISION`（默认 `v2.0.5`） | 仅当用户运行 `py -3.12 -m app.download_models funasr_standard` 或 `funasr_contextual` 且缓存未就绪。会额外下载标点模型。 | 同上；装完后推理路径不自动补下。 |
-| Whisper CLI 下载 | `app/model_manager.py`：`_download_whisper`（325–342 行）调用 `faster_whisper.utils.download_model` | 仅当用户运行 `py -3.12 -m app.download_models whisper` 且目标目录无可用模型。 | 同上。 |
+| 安装 Python 依赖 | 用户执行 `install.bat`（或 `.venv\Scripts\python.exe -m pip install -r requirements.txt`）（不在应用源码内） | 首次安装或升级依赖时。 | 离线 wheel / 内网镜像；装完再启用防火墙。 |
+| Qwen CLI 下载 | `app/model_manager.py`：`QWEN_MODEL_URL`（约 33–36 行，默认 `https://github.com/HaujetZhao/CapsWriter-Offline/releases/download/models/Qwen3-ASR-1.7B-q5_k.zip`）；`QWEN_MODEL_SIZE = 1_951_570_656`（37 行）；`QWEN_MODEL_SHA256`（38 行）；`urllib.request.urlopen`（244–245 行）；安装入口 `download_qwen` / `download`（345–453 行） | 仅当用户运行 `.venv\Scripts\python.exe -m app.download_models qwen`（或等价调用 `download("qwen")`）且本地尚无完整三文件。 | 先完成下载再封锁出站；封锁期间不要执行下载命令。可用环境变量 `FLYMEETING_QWEN_MODEL_URL` 覆盖 URL（仍应自行保证哈希一致）。 |
+| FunASR CLI 下载 | `app/model_manager.py`：`_download_funasr`（310–322 行）调用 `modelscope.hub.snapshot_download.snapshot_download`；revision 来自 `app/funasr_config.py` 的 `MODEL_REVISION`（默认 `v2.0.5`） | 仅当用户运行 `.venv\Scripts\python.exe -m app.download_models funasr_standard` 或 `funasr_contextual` 且缓存未就绪。会额外下载标点模型。 | 同上；装完后推理路径不自动补下。 |
+| Whisper CLI 下载 | `app/model_manager.py`：`_download_whisper`（325–342 行）调用 `faster_whisper.utils.download_model` | 仅当用户运行 `.venv\Scripts\python.exe -m app.download_models whisper` 且目标目录无可用模型。 | 同上。 |
 | FunASR 推理缓存解析 | `app/download_models.py`：`get_model_cache_path`（45–56 行）只检查本地 `~\.cache\modelscope\...`；缺失则 `FileNotFoundError`，**不**调用 `snapshot_download`。调用方：`app/funasr_server.py` 约 126、201、249 行。 | 引擎为 FunASR 且启动加载时。本地齐全则纯离线。 | 先用 CLI 装好；不要依赖运行时自动下载。 |
 | Whisper 引擎初始化 | `app/whisper_server.py`：`initialize`（约 137–157 行）对 `WhisperModel(..., local_files_only=...)` 先 `True` 后 `False`；`False` 时允许 Hugging Face 补全约 3GB | 仅当 `asr.engine` 为 `whisper` 且本地模型不完整时。 | 先用 CLI 装好 Whisper；装完后出站封锁可硬拦回退下载。更严可设 `HF_HUB_OFFLINE=1`。 |
 | 依赖库能力（间接） | `modelscope`、`huggingface_hub`、`faster-whisper` 等包内部含 HTTP 客户端 | 仅当上层调用下载 API 或 Whisper 允许在线加载时。 | 推理前装齐模型；可选 `HF_HUB_OFFLINE=1`、`HF_HUB_DISABLE_TELEMETRY=1`。 |
@@ -60,17 +60,19 @@ Flymeeting 的语音识别使用本地模型文件。选定的模型安装完成
 
 ## 可选的 Windows 防火墙封锁
 
-Flymeeting **默认不使用项目内 venv**，启动脚本为 `py -3.12` / `pyw.exe -3.12`（见 `start_meeting.bat`、`start_meeting_hidden.vbs`）。出站规则应指向该 Launcher 所使用的**基础 Python 安装**下的 `python.exe` 与 `pythonw.exe`，而不是某个虚拟环境启动器。
+Flymeeting **使用项目内 `.venv`**（由 `install.bat` 创建）。启动脚本调用 `.venv\Scripts\python.exe` / `pythonw.exe`（见 `start_meeting.bat`、`start_meeting_hidden.vbs`）。在 Windows 上，这些 venv 入口是 **venvlauncher 存根**，运行时会**派生基础解释器作为子进程**——真正执行代码并打开网络连接的是基础 `python.exe` / `pythonw.exe`。因此出站防火墙规则**必须**指向**基础 Python 安装**下的 `python.exe` 与 `pythonw.exe`（用 `sys.base_prefix` 定位），**不要**指向 `.venv\Scripts\` 下的存根。
+
+副作用：按基础解释器路径匹配的规则，也会影响**同一基础 Python 安装下的所有其他程序**，而不仅是 Flymeeting。
 
 ### 找到基础 Python 安装
 
-在任意目录运行：
-
 ```powershell
-py -3.12 -c "import sys; print(sys.base_prefix)"
+.\.venv\Scripts\python.exe -c "import sys; print(sys.base_prefix)"
 ```
 
-打印出的目录中的 `python.exe` 与 `pythonw.exe` 即应封锁的两个程序。隐藏启动使用无窗口解释器，故 **`pythonw.exe` 不可省略**。
+（若 `.venv` 尚未就绪，可用 `py -3.12 -c "import sys; print(sys.base_prefix)"`，结果与创建该 venv 时使用的基础安装相同。）
+
+应封锁该目录中的 `python.exe` 与 `pythonw.exe`。隐藏启动使用无窗口解释器，故 **`pythonw.exe` 不可省略**。
 
 ### 用 `wf.msc` 建立两条出站规则
 
@@ -85,7 +87,7 @@ py -3.12 -c "import sys; print(sys.base_prefix)"
 ### 验证规则
 
 ```powershell
-py -3.12 -c "import urllib.request; urllib.request.urlopen('https://example.com', timeout=10)"
+.\.venv\Scripts\python.exe -c "import urllib.request; urllib.request.urlopen('https://example.com', timeout=10)"
 ```
 
 预期失败（常见为 WinError 10013）。成功则规则未生效，请复查路径与启用状态。
@@ -94,7 +96,7 @@ py -3.12 -c "import urllib.request; urllib.request.urlopen('https://example.com'
 
 ## 使用节奏：先安装，后上锁
 
-不要在 `pip install` 或 `py -3.12 -m app.download_models ...` 期间启用封锁。先装好并成功跑通所选引擎，再启用规则。更新依赖或模型时临时禁用规则，完成后再启用。
+不要在 `install.bat` / `pip install` 或 `.venv\Scripts\python.exe -m app.download_models ...` 期间启用封锁。先装好并成功跑通所选引擎，再启用规则。更新依赖或模型时临时禁用规则，完成后再启用。
 
 封锁基础 `python.exe` / `pythonw.exe` 会影响**该 Python 安装下所有程序**的出站联网，而不仅是 Flymeeting。
 

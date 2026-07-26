@@ -14,7 +14,7 @@ No hotword dictionary, replacement dictionary, or user recording was opened for 
 
 Reproducible static steps:
 
-1. Install `requirements.txt` from the project root with `py -3.12`.
+1. Install `requirements.txt` into the project `.venv` via `install.bat` (or `.venv\Scripts\python.exe -m pip install -r requirements.txt`).
 2. Search the tree: `rg -n "urlopen|snapshot_download|download_model|local_files_only|https://" app main.py`.
 3. Match the file:line references below (line numbers may drift after code changes—rescan after upgrades).
 
@@ -35,10 +35,10 @@ No `.pt` / `.pth` / `.ckpt` / `.safetensors` pickle weights are selected. DLLs a
 
 | Component | Network-capable location (this repo) | When reachable | Disable or contain |
 | --- | --- | --- | --- |
-| Python dependency install | User runs `py -3.12 -m pip install -r requirements.txt` (outside app code) | First install or dependency upgrades. | Offline wheels / private index; finish install before enabling a firewall block. |
-| Qwen CLI download | `app/model_manager.py`: `QWEN_MODEL_URL` (~lines 33–36, default `https://github.com/HaujetZhao/CapsWriter-Offline/releases/download/models/Qwen3-ASR-1.7B-q5_k.zip`); `QWEN_MODEL_SIZE = 1_951_570_656` (line 37); `QWEN_MODEL_SHA256` (line 38); `urllib.request.urlopen` (lines 244–245); install entrypoints `download_qwen` / `download` (lines 345–453) | Only when the user runs `py -3.12 -m app.download_models qwen` (or `download("qwen")`) and the three files are not already complete. | Download first, then block outbound; do not run the downloader while blocked. `FLYMEETING_QWEN_MODEL_URL` may override the URL (you must keep the hash consistent yourself). |
+| Python dependency install | User runs `install.bat` (or `.venv\Scripts\python.exe -m pip install -r requirements.txt`) (outside app code) | First install or dependency upgrades. | Offline wheels / private index; finish install before enabling a firewall block. |
+| Qwen CLI download | `app/model_manager.py`: `QWEN_MODEL_URL` (~lines 33–36, default `https://github.com/HaujetZhao/CapsWriter-Offline/releases/download/models/Qwen3-ASR-1.7B-q5_k.zip`); `QWEN_MODEL_SIZE = 1_951_570_656` (line 37); `QWEN_MODEL_SHA256` (line 38); `urllib.request.urlopen` (lines 244–245); install entrypoints `download_qwen` / `download` (lines 345–453) | Only when the user runs `.venv\Scripts\python.exe -m app.download_models qwen` (or `download("qwen")`) and the three files are not already complete. | Download first, then block outbound; do not run the downloader while blocked. `FLYMEETING_QWEN_MODEL_URL` may override the URL (you must keep the hash consistent yourself). |
 | FunASR CLI download | `app/model_manager.py`: `_download_funasr` (lines 310–322) calls `modelscope.hub.snapshot_download.snapshot_download`; revision from `app/funasr_config.py` `MODEL_REVISION` (default `v2.0.5`) | Only for `funasr_standard` / `funasr_contextual` CLI downloads when cache is incomplete. Also pulls the punctuation model. | Same as above; inference does not auto-repair a missing cache. |
-| Whisper CLI download | `app/model_manager.py`: `_download_whisper` (lines 325–342) calls `faster_whisper.utils.download_model` | Only for `py -3.12 -m app.download_models whisper` when the target tree is incomplete. | Same as above. |
+| Whisper CLI download | `app/model_manager.py`: `_download_whisper` (lines 325–342) calls `faster_whisper.utils.download_model` | Only for `.venv\Scripts\python.exe -m app.download_models whisper` when the target tree is incomplete. | Same as above. |
 | FunASR inference cache resolve | `app/download_models.py`: `get_model_cache_path` (lines 45–56) only checks local `~\.cache\modelscope\...`; missing → `FileNotFoundError`, **no** `snapshot_download`. Callers: `app/funasr_server.py` ~lines 126, 201, 249. | When engine is FunASR at load time. Complete cache ⇒ offline. | Install via CLI first. |
 | Whisper engine init | `app/whisper_server.py`: `initialize` (~lines 137–157) tries `WhisperModel(..., local_files_only=...)` with `True` then `False`; `False` may hit Hugging Face (~3GB) | Only when `asr.engine` is `whisper` and local files are incomplete. | Install Whisper via CLI first; outbound block hard-stops the online fallback. Stricter: `HF_HUB_OFFLINE=1`. |
 | Indirect library capability | Internals of `modelscope`, `huggingface_hub`, `faster-whisper` | Only when upper layers invoke download APIs or Whisper allows online load. | Pre-install models; optional `HF_HUB_OFFLINE=1`, `HF_HUB_DISABLE_TELEMETRY=1`. |
@@ -60,13 +60,17 @@ Source: `QWEN_MODEL_*`, `_download_file`, and `download_qwen` in `app/model_mana
 
 ## Optional Windows Firewall block
 
-Flymeeting **does not use a project venv by default**. Launchers are `py -3.12` / `pyw.exe -3.12` (`start_meeting.bat`, `start_meeting_hidden.vbs`). Outbound rules must target `python.exe` and `pythonw.exe` under the **base Python install** used by that launcher—not a virtual-env launcher path.
+Flymeeting **uses a project `.venv`** created by `install.bat`. Launchers call `.venv\Scripts\python.exe` / `pythonw.exe` (`start_meeting.bat`, `start_meeting_hidden.vbs`). On Windows those venv entry points are **venvlauncher stubs** that spawn the **base** interpreter as a child process—the process that actually runs code and opens network connections is still the base `python.exe` / `pythonw.exe`. Outbound firewall rules must therefore target `python.exe` and `pythonw.exe` under the **base Python install** (from `sys.base_prefix`), **not** the stub under `.venv\Scripts\`.
+
+Side effect: a rule matched on the base interpreter path also affects **every other program** that uses the same base Python install, not only Flymeeting.
 
 ### Find the base Python install
 
 ```powershell
-py -3.12 -c "import sys; print(sys.base_prefix)"
+.\.venv\Scripts\python.exe -c "import sys; print(sys.base_prefix)"
 ```
+
+(If `.venv` is not ready yet, `py -3.12 -c "import sys; print(sys.base_prefix)"` resolves the same base install used to create the venv.)
 
 Block both `python.exe` and `pythonw.exe` in that directory. Hidden launch uses the windowless interpreter, so **`pythonw.exe` is required**.
 
@@ -83,7 +87,7 @@ Administrator rights are required.
 ### Verify
 
 ```powershell
-py -3.12 -c "import urllib.request; urllib.request.urlopen('https://example.com', timeout=10)"
+.\.venv\Scripts\python.exe -c "import urllib.request; urllib.request.urlopen('https://example.com', timeout=10)"
 ```
 
 Expect failure (often WinError 10013). If it succeeds, recheck paths and enabled state.
@@ -92,7 +96,7 @@ Then start Flymeeting and confirm an already-installed model can still transcrib
 
 ## Operating sequence: install first, lock afterward
 
-Do not enable the block during `pip install` or `py -3.12 -m app.download_models ...`. Install and successfully run the selected engine first, then enable the rules. Temporarily disable them when updating dependencies or models.
+Do not enable the block during `install.bat` / `pip install` or `.venv\Scripts\python.exe -m app.download_models ...`. Install and successfully run the selected engine first, then enable the rules. Temporarily disable them when updating dependencies or models.
 
 Blocking base `python.exe` / `pythonw.exe` affects **every program** using that Python installation, not only Flymeeting.
 
