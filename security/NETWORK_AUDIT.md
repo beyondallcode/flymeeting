@@ -109,4 +109,4 @@ Blocking base `python.exe` / `pythonw.exe` affects **every program** using that 
 
 ## Logging privacy
 
-Application logs (`logs\flyping_meeting.log`) record lengths, paths, device names, and rule names—**not** transcript body text or dictionary entries (see logging conventions in the main program and `app/text_rules.py`). Network controls do not replace careful log review before sharing.
+Application logs (`%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log` by default, or `{data_root}\logs\` when `data_root` is set) record lengths, paths, device names, and rule names—**not** transcript body text or dictionary entries (see logging conventions in the main program and `app/text_rules.py`). Network controls do not replace careful log review before sharing.

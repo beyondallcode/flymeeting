@@ -45,12 +45,16 @@ except Exception:  # noqa: BLE001
 
 
 APP_DIR = Path(__file__).resolve().parent
-TRANSCRIPTS_DIR = APP_DIR / "transcripts"  # 旧备份位置，仅作无会话时的兜底
-RECORDS_DIR = APP_DIR / "records"
-LOG_DIR = APP_DIR / "logs"
 TOOLS_DIR = APP_DIR / "tools"
 APP_CONFIG_PATH = APP_DIR / "config.json"
 FFMPEG_PATH = TOOLS_DIR / "ffmpeg.exe"
+
+# Runtime data dirs (logs / records / transcripts) live under data_root, default
+# %LOCALAPPDATA%\Flymeeting — not inside the git checkout. Filled by _init_data_dirs().
+DATA_ROOT: Path
+LOG_DIR: Path
+RECORDS_DIR: Path
+TRANSCRIPTS_DIR: Path
 
 CAPTURE_SAMPLE_RATE = 48000
 ASR_SAMPLE_RATE = 16000
@@ -97,7 +101,11 @@ try:
     from app.config import load_config
     from app.funasr_server import FunASRServer
     from app.output import type_text
-    from app.resource_paths import dictionary_path_candidates, resolve_dictionary_path
+    from app.resource_paths import (
+        dictionary_path_candidates,
+        ensure_runtime_data_dirs,
+        resolve_dictionary_path,
+    )
     from app.text_rules import apply_text_rules, is_noise_text, remove_repeated_noise_fragments
 except ModuleNotFoundError as exc:
     raise SystemExit(
@@ -106,7 +114,33 @@ except ModuleNotFoundError as exc:
     ) from exc
 
 
-LOG_DIR.mkdir(parents=True, exist_ok=True)
+def _peek_data_root_setting() -> Optional[str]:
+    """Read only the data_root key from config.json (no other private fields used)."""
+    try:
+        if not APP_CONFIG_PATH.is_file():
+            return None
+        with open(APP_CONFIG_PATH, "r", encoding="utf-8") as handle:
+            raw = json.load(handle)
+        value = raw.get("data_root")
+        return value if isinstance(value, str) else None
+    except (OSError, json.JSONDecodeError, TypeError):
+        return None
+
+
+def _init_data_dirs(data_root_setting: Optional[str] = None) -> None:
+    """Resolve and create the log directory; set module-level path globals."""
+    global DATA_ROOT, LOG_DIR, RECORDS_DIR, TRANSCRIPTS_DIR
+    try:
+        dirs = ensure_runtime_data_dirs(data_root_setting, create_logs=True)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from exc
+    DATA_ROOT = dirs.root
+    LOG_DIR = dirs.logs
+    RECORDS_DIR = dirs.records
+    TRANSCRIPTS_DIR = dirs.transcripts
+
+
+_init_data_dirs(_peek_data_root_setting())
 _log_handlers: list[logging.Handler] = [logging.FileHandler(LOG_DIR / "flyping_meeting.log", encoding="utf-8")]
 if sys.stderr is not None:  # pythonw 启动时没有控制台
     _log_handlers.append(logging.StreamHandler())
@@ -117,6 +151,7 @@ logging.basicConfig(
     handlers=_log_handlers,
 )
 logger = logging.getLogger("flyping_meeting")
+logger.info("运行数据目录 data_root=%s", DATA_ROOT)
 
 
 def validate_runtime_dependencies(config: dict) -> None:
@@ -802,10 +837,18 @@ class Transcriber:
             return
         path = self.backup_path
         if path is None:
-            TRANSCRIPTS_DIR.mkdir(parents=True, exist_ok=True)
+            try:
+                TRANSCRIPTS_DIR.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                logger.error("无法创建转写稿目录 %s: %s", TRANSCRIPTS_DIR, exc)
+                return
             path = TRANSCRIPTS_DIR / f"{datetime.now().strftime('%Y-%m-%d')}.md"
         else:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                logger.error("无法创建转写稿目录 %s: %s", path.parent, exc)
+                return
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(f"[{datetime.now().strftime('%H:%M:%S')}] {text}\n")
 
@@ -1149,7 +1192,8 @@ class FlymeetingApp(tk.Tk):
             root,
             text="模型就绪后右下角出现常驻悬浮条（不抢焦点，可拖动），点绿色 [开始] 或点空白处即可开始。\n"
             f"热键: {sw or '无'} 切音源 / {ds or '无'} Discord 前台时联动切 / {pa or '无'} 停·续转写"
-            "（config.json 可改）。勾选 WAV 或 MD 后，对应文件按场次存到 records\\日期\\ 下。",
+            f"（config.json 可改）。勾选 WAV 或 MD 后，按场次存到数据目录 records\\日期\\ 下"
+            f"（默认 %LOCALAPPDATA%\\Flymeeting）。",
             foreground="#666666",
             justify="left",
         )
@@ -1284,6 +1328,16 @@ class FlymeetingApp(tk.Tk):
             return
 
         stamp = datetime.now()
+        try:
+            RECORDS_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            messagebox.showerror(
+                "无法创建录音目录",
+                f"无法创建录音目录：\n{RECORDS_DIR}\n\n原因：{exc}\n\n"
+                "请检查 config.json 的 data_root 是否可写；"
+                "不要把 data_root 指向 OneDrive 等云同步目录。",
+            )
+            return
         self.session_day_dir = RECORDS_DIR / stamp.strftime("%Y-%m-%d")
         self.session_wavs = []
         if self.transcriber is not None:
@@ -1535,7 +1589,15 @@ class FlymeetingApp(tk.Tk):
 
     def open_records_dir(self) -> None:
         target = self.session_day_dir if self.session_day_dir and self.session_day_dir.exists() else RECORDS_DIR
-        target.mkdir(parents=True, exist_ok=True)
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            messagebox.showerror(
+                "无法打开保存目录",
+                f"无法创建目录：\n{target}\n\n原因：{exc}\n\n"
+                "请检查 config.json 的 data_root 是否可写。",
+            )
+            return
         os.startfile(str(target))
 
     def open_dictionary(self) -> None:

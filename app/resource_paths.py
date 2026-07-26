@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
@@ -16,6 +17,77 @@ def _expanded(path: str | os.PathLike[str] | None) -> Optional[Path]:
     if not path:
         return None
     return Path(os.path.expandvars(os.path.expanduser(str(path)))).resolve()
+
+
+def default_data_root() -> Path:
+    """Default runtime data root: %LOCALAPPDATA%\\Flymeeting on Windows."""
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        return Path(local) / "Flymeeting"
+    # Non-Windows / missing LOCALAPPDATA fallback (product is Windows-first).
+    return Path.home() / "AppData" / "Local" / "Flymeeting"
+
+
+def resolve_data_root(explicit: str | os.PathLike[str] | None = None) -> Path:
+    """Resolve data_root from config (supports %VAR% and ~). Empty → default."""
+    if explicit is None or not str(explicit).strip():
+        return default_data_root().resolve()
+    expanded = _expanded(str(explicit).strip())
+    if expanded is None:
+        return default_data_root().resolve()
+    return expanded
+
+
+@dataclass(frozen=True)
+class RuntimeDataDirs:
+    """Fixed layout under data_root: logs / records / transcripts."""
+
+    root: Path
+    logs: Path
+    records: Path
+    transcripts: Path
+
+
+def resolve_runtime_data_dirs(explicit_data_root: str | os.PathLike[str] | None = None) -> RuntimeDataDirs:
+    root = resolve_data_root(explicit_data_root)
+    return RuntimeDataDirs(
+        root=root,
+        logs=root / "logs",
+        records=root / "records",
+        transcripts=root / "transcripts",
+    )
+
+
+def ensure_runtime_data_dirs(
+    explicit_data_root: str | os.PathLike[str] | None = None,
+    *,
+    create_logs: bool = True,
+    create_records: bool = False,
+    create_transcripts: bool = False,
+) -> RuntimeDataDirs:
+    """Resolve and optionally create runtime data directories.
+
+    Raises RuntimeError with a user-readable Chinese message on failure.
+    """
+    dirs = resolve_runtime_data_dirs(explicit_data_root)
+    to_create: list[tuple[Path, str]] = []
+    if create_logs:
+        to_create.append((dirs.logs, "日志"))
+    if create_records:
+        to_create.append((dirs.records, "录音"))
+    if create_transcripts:
+        to_create.append((dirs.transcripts, "转写稿"))
+    for path, kind in to_create:
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise RuntimeError(
+                f"无法创建{kind}目录：{path}\n"
+                f"原因：{exc}\n"
+                "请检查 config.json 的 data_root 是否可写；"
+                "不要把 data_root 指向 OneDrive 等云同步目录。"
+            ) from exc
+    return dirs
 
 
 def model_dir_candidates(

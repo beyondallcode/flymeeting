@@ -631,10 +631,22 @@ def _build_cli_parser():
 
 
 def main():
-    # 配置日志（CLI模式，使用统一配置）
-    # funasr_server作为独立脚本，日志保存到项目根目录的logs/
-    project_root = os.path.dirname(os.path.abspath(__file__))
-    log_dir = os.path.join(project_root, "logs")
+    # 配置日志（CLI 模式）：与主程序同一 data_root（默认 %LOCALAPPDATA%\Flymeeting\logs）
+    # 独立进程跑 CLI 时必须走这里，不能再写仓库内的 logs/
+    from app.config import ensure_logging_dir, load_config
+    from pathlib import Path as _Path
+
+    project_root = _Path(__file__).resolve().parent.parent
+    config_path = project_root / "config.json"
+    try:
+        cfg = load_config(str(config_path)) if config_path.is_file() else {}
+    except Exception:  # noqa: BLE001
+        cfg = {}
+    if not cfg:
+        from app.config import DEFAULT_CONFIG
+
+        cfg = dict(DEFAULT_CONFIG)
+    log_dir = ensure_logging_dir(cfg)
     setup_logging("INFO", log_dir)
     
     parser = _build_cli_parser()

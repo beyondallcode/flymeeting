@@ -8,7 +8,12 @@ import os
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
-from app.resource_paths import dictionary_path_candidates, resolve_dictionary_path
+from app.resource_paths import (
+    dictionary_path_candidates,
+    resolve_data_root,
+    resolve_dictionary_path,
+    resolve_runtime_data_dirs,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -131,6 +136,10 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "enabled": False,
         "threshold": 0.8,
     },
+    # Runtime data root for logs / records / transcripts.
+    # Empty string → %LOCALAPPDATA%\Flymeeting. Supports %VAR% and ~ expansion.
+    # Fixed subdirs under the root: logs, records, transcripts.
+    "data_root": "",
     "logging": {"dir": "logs", "level": "INFO"},
 }
 
@@ -209,20 +218,32 @@ def load_config(path: Optional[str] = None) -> Dict[str, Any]:
 
 def ensure_logging_dir(config: Dict[str, Any]) -> str:
     """Ensure the logging directory exists and return its absolute path.
-    
-    日志目录相对于项目根目录（main.py 所在目录），而不是当前工作目录。
-    这样即使从其他目录运行脚本，日志也能正确保存到项目目录下。
+
+    Default layout: ``{data_root}/logs`` where ``data_root`` defaults to
+    ``%LOCALAPPDATA%\\Flymeeting``. If ``logging.dir`` is an absolute path
+    (after ``%VAR%`` / ``~`` expansion), that absolute path is used instead.
+    Relative ``logging.dir`` values are joined under ``data_root`` (not the
+    project tree).
     """
-    log_dir = config["logging"].get("dir", "logs")
-    
-    # 如果已经是绝对路径，直接使用
-    if os.path.isabs(log_dir):
-        pass
-    else:
-        # 相对路径：基于项目根目录（向上两级到达项目根目录）
-        # app/config.py -> app/ -> 项目根目录
-        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        log_dir = os.path.join(project_root, log_dir)
-    
-    os.makedirs(log_dir, exist_ok=True)
+    data_root = resolve_data_root(config.get("data_root"))
+    log_dir = (config.get("logging") or {}).get("dir", "logs")
+    log_dir = os.path.expandvars(os.path.expanduser(str(log_dir)))
+    if not os.path.isabs(log_dir):
+        log_dir = os.path.join(str(data_root), log_dir)
+
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+    except OSError as exc:
+        raise RuntimeError(
+            f"无法创建日志目录：{log_dir}\n"
+            f"原因：{exc}\n"
+            "请检查 config.json 的 data_root 是否可写；"
+            "不要把 data_root 指向 OneDrive 等云同步目录。"
+        ) from exc
     return log_dir
+
+
+def get_runtime_data_dirs(config: Optional[Dict[str, Any]] = None):
+    """Return logs/records/transcripts paths for the given (or empty) config."""
+    cfg = config or {}
+    return resolve_runtime_data_dirs(cfg.get("data_root"))
