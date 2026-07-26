@@ -1,0 +1,7 @@
+# VBS launchers must be UTF-16LE with BOM on disk for Windows Script Host to
+# read non-ASCII message text. Storing them as UTF-8 in the repository keeps
+# them reviewable in diffs instead of showing up as binary blobs.
+*.vbs text working-tree-encoding=UTF-16LE-BOM eol=crlf
+
+# Batch launchers stay UTF-8 on disk; `chcp 65001` handles the console codepage.
+*.bat text eol=crlf
