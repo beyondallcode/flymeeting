@@ -56,8 +56,8 @@ Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同
 ## 环境与硬件要求
 
 - Windows 10/11 64 位
-- Python 3.12 64 位
-- Git
+- Python 3.12 64 位（[python.org 下载](https://www.python.org/downloads/)，安装时勾选 **Install launcher for all users**；请勿使用微软商店版）
+- Git（可选。不装 Git 也能用，见下方第 1 步的 ZIP 方式）
 
 依赖安装与运行都使用**项目内** `.venv`（由 `install.bat` 创建），不会把包装进系统 Python，避免钉死 `numpy==1.26.4` 时降级你本机其它软件。请先确认本机有 **64 位 Python 3.12** 与 Windows 启动器 `py`：
 
@@ -72,7 +72,13 @@ Qwen3-ASR 默认使用 Vulkan GPU 加速，首次加载和首次预热需要等�
 
 ## 安装
 
-### 1. 克隆仓库
+### 1. 取得源码（两种方式任选）
+
+**方式 A：下载 ZIP（不需要 Git）**
+
+在本 GitHub 页面点击 **Code → Download ZIP**，解压到任意位置。**注意**：解压后请进入含有 `install.bat` 的那一层目录，压缩包可能多套了一层同名文件夹。
+
+**方式 B：用 Git 克隆**
 
 在本 GitHub 页面点击 **Code**，复制 HTTPS 地址，然后在 PowerShell 中运行：
 
@@ -81,7 +87,7 @@ git clone <从本页 Code 按钮复制的 HTTPS 地址> Flymeeting
 cd Flymeeting
 ```
 
-后续命令都应在这个项目根目录执行，也就是能直接看到 `README.md`、`requirements.txt` 和 `start_meeting.bat` 的目录。
+两种方式得到的目录结构相同。后续命令都应在这个项目根目录执行，也就是能直接看到 `README.md`、`requirements.txt` 和 `start_meeting.bat` 的目录。
 
 ### 2. 安装依赖
 
@@ -134,13 +140,17 @@ Qwen 官方仓库的原始权重不能直接替代上述 ONNX + GGUF 三文件�
 
 其他引擎见上文「模型选择」；下载完成后修改 `asr.engine` 并重启。
 
-### 4. 创建本机配置（必做）
+### 4. 本机配置（`install.bat` 已自动创建，通常无需操作）
+
+第 2 步的 `install.bat` 在 `config.json` 不存在时会自动从 `config.example.json` 创建一份，并在结尾告知路径。**看到那句提示就说明本步已完成，可直接跳到第 5 步。**
+
+只有在你没有使用 `install.bat`（例如自行手工配置环境）时，才需要手动创建：
 
 ```powershell
 Copy-Item .\config.example.json .\config.json
 ```
 
-漏掉这一步，启动时会立即提示“配置文件不存在”。如果模型已经按第 3 步装到公共目录，复制完成后无需再修改模型路径。
+若 `config.json` 缺失，启动时会提示“配置文件不存在”并给出上述修复方式。如果模型已经按第 3 步装到公共目录，配置创建后无需再修改模型路径。
 
 `config.json` 是本机私有配置，已被 `.gitignore` 排除，请勿提交。
 

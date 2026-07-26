@@ -56,8 +56,8 @@ Released models use **pinned** versions—no silent chase of upstream “latest�
 ## Environment and hardware
 
 - Windows 10/11 64-bit
-- Python 3.12 64-bit
-- Git
+- Python 3.12 64-bit ([python.org](https://www.python.org/downloads/); tick **Install launcher for all users** during setup, and do not use the Microsoft Store build)
+- Git (optional — you can install without it; see the ZIP option in step 1)
 
 Dependencies and runtime both use a **project-local** `.venv` created by `install.bat`. Packages are **not** installed into system Python, so the pinned `numpy==1.26.4` will not downgrade other apps on your machine. Confirm you have **64-bit Python 3.12** and the Windows launcher `py`:
 
@@ -72,7 +72,13 @@ Qwen3-ASR defaults to Vulkan GPU acceleration; first load and warm-up take time.
 
 ## Install
 
-### 1. Clone
+### 1. Get the source (either way)
+
+**Option A: download a ZIP (no Git needed)**
+
+On the GitHub page click **Code → Download ZIP** and extract it anywhere. **Note:** enter the folder that directly contains `install.bat` — the archive may nest one extra folder of the same name.
+
+**Option B: clone with Git**
 
 On the GitHub page click **Code**, copy the HTTPS URL, then:
 
@@ -81,7 +87,7 @@ git clone <HTTPS URL from the Code button on this page> Flymeeting
 cd Flymeeting
 ```
 
-Run later commands from this project root (where `README.md`, `requirements.txt`, and `start_meeting.bat` live).
+Both give the same layout. Run later commands from this project root (where `README.md`, `requirements.txt`, and `start_meeting.bat` live).
 
 ### 2. Dependencies
 
@@ -134,13 +140,17 @@ Upstream Qwen raw weights are not a drop-in for these ONNX + GGUF files.
 
 Other engines: see **Model selection**; then set `asr.engine` and restart.
 
-### 4. Create local config (required)
+### 4. Local config (`install.bat` already created it — usually nothing to do)
+
+`install.bat` in step 2 creates `config.json` from `config.example.json` when it is missing, and prints the path on completion. **If you saw that line, this step is already done — skip to step 5.**
+
+Only create it by hand if you skipped `install.bat` and set the environment up yourself:
 
 ```powershell
 Copy-Item .\config.example.json .\config.json
 ```
 
-Without this file, startup fails with a missing-config error. If step 3 installed into the public directory, you usually need no path edits.
+If `config.json` is missing, startup reports it and tells you how to fix it. If step 3 installed into the public directory, you usually need no path edits.
 
 `config.json` is private and gitignored—do not commit it.
 
