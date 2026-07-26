@@ -165,7 +165,7 @@ From the project root:
 .\start_meeting.bat
 ```
 
-Launchers use only `.venv\Scripts\python.exe` (hidden launch uses `pythonw.exe`). If they report a missing virtual environment, run `install.bat` first. On failure check the console and `logs\flyping_meeting.log`. If the status bar says model init failed, revisit step 3.
+Launchers use only `.venv\Scripts\python.exe` (hidden launch uses `pythonw.exe`). If they report a missing virtual environment, run `install.bat` first. On failure check the console and `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log` (paste that path into File Explorer). If the status bar says model init failed, revisit step 3.
 
 ## Usage
 
@@ -179,13 +179,13 @@ Launchers use only `.venv\Scripts\python.exe` (hidden launch uses `pythonw.exe`)
 
 Floating bar:
 
-- Directory: open this session’s or default `records` folder
+- Directory: open this session’s or default save folder under the data root (see **Runtime data directory** below)
 - Microphone: sole source toggle; green highlight means mic is active (otherwise loopback)
 - Pause / resume transcription (recording continues if on)
 - Start / stop WAV only
 - Stop all: end the session
 
-WAV/MD checkboxes are read once at start. Saved files go under `records\YYYY-MM-DD\`, named by start time.
+WAV/MD checkboxes are read once at start. Saved files go under `{data_root}\records\YYYY-MM-DD\`, named by start time.
 
 ## Hotkeys
 
@@ -225,7 +225,7 @@ Use **toggle** shortcuts, not push-to-talk. Avoid combos already claimed by othe
 
 ## Export MP3
 
-Requires WAV for this session under `records\YYYY-MM-DD\`. After stop, **导出MP3** becomes available.
+Requires WAV for this session under `{data_root}\records\YYYY-MM-DD\`. After stop, **导出MP3** becomes available.
 
 Download [gyan.dev FFmpeg Windows essentials](https://www.gyan.dev/ffmpeg/builds/) (`ffmpeg-release-essentials.zip`), copy `bin\ffmpeg.exe` to:
 
@@ -235,12 +235,41 @@ Download [gyan.dev FFmpeg Windows essentials](https://www.gyan.dev/ffmpeg/builds
 
 Or put `ffmpeg.exe` on `PATH`. FFmpeg is not shipped; missing ffmpeg fails export with a clear path hint. Transcription and WAV still work without it.
 
+## Runtime data directory
+
+Logs, WAV recordings, and Markdown transcripts are **not written into the git checkout**. They live under the user data directory:
+
+```text
+%LOCALAPPDATA%\Flymeeting\
+  logs\           # app logs (flyping_meeting.log, …)
+  records\        # WAV when “record on start” is checked (dated subfolders)
+  transcripts\    # fallback MD location when no session path is set (normal session MD sits with WAV under records\date\)
+```
+
+Paste `%LOCALAPPDATA%\Flymeeting` into File Explorer to open it. **打开保存目录** / floating-bar **目录** open `records` (or the session day folder when a session is active).
+
+### Custom `data_root`
+
+Optional single field in `config.json` (supports `%VAR%` and `~`, same as `dictionary.path`):
+
+```json
+{
+  "data_root": "D:\\FlymeetingData"
+}
+```
+
+Empty or omitted → `%LOCALAPPDATA%\Flymeeting`. Fixed children: `logs`, `records`, `transcripts`. **Do not** point `data_root` at OneDrive, iCloud, or other cloud-synced folders—recordings and transcripts would upload.
+
+### Manual migration from older builds
+
+If you ran v0.1.0 with data under the project tree (`logs\`, `records\`, `transcripts\`), this release **does not auto-migrate**. Move keepers into the matching subfolders under the new root, then delete the in-repo folders. `.gitignore` still lists those three paths as a safety net.
+
 ## Privacy and local data
 
 - Capture, inference, text rules, and injection stay on-device
-- Recordings and transcripts are written only when the corresponding option is checked (`records\YYYY-MM-DD\`)
-- Logs go to `logs\flyping_meeting.log`: lengths, rule names, paths, device names, timings—**not** transcript body text or dictionary entries; still review before pasting into Issues
-- `config.json` and `dictionary_local.json` are local private files and gitignored
+- Recordings and transcripts are written only when the corresponding option is checked (`{data_root}\records\YYYY-MM-DD\`)
+- Logs go to `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log` (or `{data_root}\logs\`): lengths, rule names, paths, device names, timings—**not** transcript body text or dictionary entries; still review before pasting into Issues
+- `config.json` stays in the project directory (gitignored); dictionaries may live at a user-level path
 - Private dictionaries are never uploaded; logs record dictionary path and entry counts only
 - **Network behavior (summary):** The app only reaches the network when you install dependencies (`pip`), when you deliberately download a chosen model via the CLI (Qwen from a size- and SHA-pinned GitHub zip, FunASR via ModelScope, Whisper via Hugging Face), or when Whisper is selected and local model files are incomplete (online fill-in may run). With models already on disk, **transcription inference stays offline** for the default Qwen3-ASR path and the other engines’ normal local-load path. Day-to-day meeting transcription does not upload audio or recognized text. Full call-site list, weight-format notes, and optional firewall steps: [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md) (English), [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md) (Chinese)
 

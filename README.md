@@ -165,7 +165,7 @@ Copy-Item .\dictionary_local.example.json "$HOME\FlyVocab\dictionary_local.json"
 .\start_meeting.bat
 ```
 
-启动脚本只使用 `.venv\Scripts\python.exe`（隐藏启动用 `pythonw.exe`）。若提示找不到虚拟环境，请先运行 `install.bat`。启动失败时查看黑色终端窗口中的完整报错和 `logs\flyping_meeting.log`。如果状态栏提示“模型初始化失败”，回到第 3 步检查模型是否已就绪。
+启动脚本只使用 `.venv\Scripts\python.exe`（隐藏启动用 `pythonw.exe`）。若提示找不到虚拟环境，请先运行 `install.bat`。启动失败时查看黑色终端窗口中的完整报错和 `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log`（可用资源管理器地址栏粘贴该路径）。如果状态栏提示“模型初始化失败”，回到第 3 步检查模型是否已就绪。
 
 ## 使用
 
@@ -177,7 +177,7 @@ Copy-Item .\dictionary_local.example.json "$HOME\FlyVocab\dictionary_local.json"
 4. **开始前先把光标放进目标输入窗口**，例如文档编辑区或聊天输入框。识别文字会打到当前光标处；光标不在目标窗口，文字就会进入错误位置。
 5. 点击 `开始转写`，主窗口会收起，之后使用悬浮条控制本场会议。
 
-主窗口的 `词库` 按钮会打开当前生效的私人词库；若尚未创建，会先生成用户级模板。`打开保存目录` 用于查看本场或默认的 `records` 目录。
+主窗口的 `词库` 按钮会打开当前生效的私人词库；若尚未创建，会先生成用户级模板。`打开保存目录` 用于查看本场或默认的录音目录（在数据根目录下，见下文「运行数据目录」）。
 
 悬浮条操作：
 
@@ -187,7 +187,7 @@ Copy-Item .\dictionary_local.example.json "$HOME\FlyVocab\dictionary_local.json"
 - `停录音` / `开录音`：只控制 WAV 录音
 - `全停`：结束整场
 
-WAV 和 Markdown 开关都在点击“开始转写”时读取一次。勾选保存的文件位于 `records\YYYY-MM-DD\`，每场按开始时间命名。
+WAV 和 Markdown 开关都在点击“开始转写”时读取一次。勾选保存的文件位于数据根目录下的 `records\YYYY-MM-DD\`，每场按开始时间命名。
 
 ## 自定义热键
 
@@ -227,7 +227,7 @@ Flymeeting 可以和 Discord、Teams、飞书、Zoom 等支持全局快捷键的
 
 ## 导出 MP3
 
-导出 MP3 的前提是本场勾选或开启过 `开始时录音 (WAV)`，并且 `records\YYYY-MM-DD\` 中已经生成 WAV。结束整场后，主窗口的 `导出MP3` 按钮会变为可用。
+导出 MP3 的前提是本场勾选或开启过 `开始时录音 (WAV)`，并且数据目录 `records\YYYY-MM-DD\` 中已经生成 WAV。结束整场后，主窗口的 `导出MP3` 按钮会变为可用。
 
 从 [gyan.dev 的 Windows FFmpeg Builds](https://www.gyan.dev/ffmpeg/builds/)下载 `ffmpeg-release-essentials.zip`，解压后找到 `bin\ffmpeg.exe`，复制到：
 
@@ -237,12 +237,41 @@ Flymeeting 可以和 Discord、Teams、飞书、Zoom 等支持全局快捷键的
 
 也可以把 `ffmpeg.exe` 所在目录加入 Windows `PATH`。ffmpeg 不随本仓库分发；未安装时点击导出会失败，并明确提示应放置的 `tools\ffmpeg.exe` 路径。缺少 ffmpeg 不影响转写或 WAV 录音。
 
+## 运行数据目录
+
+日志、录音（WAV）和转写稿（MD）**不再写入代码仓库目录**，而写在用户数据目录下：
+
+```text
+%LOCALAPPDATA%\Flymeeting\
+  logs\           # 应用日志（flyping_meeting.log 等）
+  records\        # 勾选「开始时录音」后的 WAV，按日期分子目录
+  transcripts\    # 无场次路径时的转写稿兜底目录（正常场次 MD 与录音同场存在 records\日期\）
+```
+
+在资源管理器地址栏粘贴 `%LOCALAPPDATA%\Flymeeting` 即可打开。主窗口「打开保存目录」/ 悬浮条「目录」打开的是其中的 `records`（有本场会话时打开当日子目录）。
+
+### 自定义 `data_root`
+
+在 `config.json` 中设置单个可选字段（支持 `%VAR%` 与 `~` 展开，与 `dictionary.path` 相同）：
+
+```json
+{
+  "data_root": "D:\\FlymeetingData"
+}
+```
+
+留空或不写则使用默认 `%LOCALAPPDATA%\Flymeeting`。其下固定三个子目录 `logs` / `records` / `transcripts`，**不要**把 `data_root` 指到 OneDrive、iCloud 或其他云同步文件夹——录音和转写稿会被同步上云。
+
+### 从旧版本手动迁移
+
+若你曾在项目目录下使用过 v0.1.0，仓库里可能仍有旧的 `logs\`、`records\`、`transcripts\`。本版本**不提供自动迁移**。请自行把需要保留的文件剪切到新位置对应子目录，确认无误后再删除仓库内旧文件夹。`.gitignore` 仍忽略这三条路径，作为兜底防护。
+
 ## 隐私与本地数据
 
 - 会议采集、模型推理、文字处理和上屏均在本机完成
-- 录音和文稿仅在勾选相应开关后写入 `records\YYYY-MM-DD\`
-- 日志写入 `logs\flyping_meeting.log`：只记录字数、规则名、路径、设备名与耗时等元数据，**不记录转写正文或词库词条**；可贴到 Issues 时仍请自行复查
-- `config.json` 和 `dictionary_local.json` 是本地私人文件，均被 Git 排除
+- 录音和文稿仅在勾选相应开关后写入数据目录的 `records\YYYY-MM-DD\`
+- 日志写入 `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log`（或 `{data_root}\logs\`）：只记录字数、规则名、路径、设备名与耗时等元数据，**不记录转写正文或词库词条**；可贴到 Issues 时仍请自行复查
+- `config.json` 仍在项目目录内（已被 Git 排除）；词库默认可在用户级路径
 - 私人词库不会上传；日志只记录词库路径和条目数量，不记录词条内容
 - **网络行为（摘要）**：本软件主动联网的时机只有安装依赖（`pip`）、用户按需用 CLI 下载所选模型（Qwen 从 GitHub 拉取固定大小/SHA 的压缩包，FunASR 走 ModelScope，Whisper 走 Hugging Face），以及在选用 Whisper 且本地模型文件不全时可能联网补下。默认 Qwen3-ASR 等引擎在模型已就绪后，**转写推理全程离线**。日常开会转写不向外部上传音频与识别文字。更细的调用点清单、权重格式说明与可选防火墙封锁方案见 [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md)（英文版 [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md)）
 

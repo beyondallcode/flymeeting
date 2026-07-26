@@ -109,4 +109,4 @@ Flymeeting **使用项目内 `.venv`**（由 `install.bat` 创建）。启动脚
 
 ## 与日志隐私
 
-应用日志（`logs\flyping_meeting.log`）记录字数、路径、设备名、规则名等元数据，**不记录转写正文或词库词条**（见主程序与 `app/text_rules.py` 的日志约定）。网络审计与日志审计是正交的：出站封锁不替代日志习惯。
+应用日志（默认 `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log`；若配置了 `data_root` 则为 `{data_root}\logs\`）记录字数、路径、设备名、规则名等元数据，**不记录转写正文或词库词条**（见主程序与 `app/text_rules.py` 的日志约定）。网络审计与日志审计是正交的：出站封锁不替代日志习惯。
