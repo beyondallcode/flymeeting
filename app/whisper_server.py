@@ -220,8 +220,8 @@ class WhisperServer:
                     and segment.avg_logprob < AVG_LOGPROB_THRESHOLD
                 ):
                     logger.info(
-                        "丢弃疑似静音幻觉段 (no_speech_prob=%.2f, avg_logprob=%.2f): %r",
-                        segment.no_speech_prob, segment.avg_logprob, segment.text,
+                        "丢弃疑似静音幻觉段 (no_speech_prob=%.2f, avg_logprob=%.2f, 文本长度=%d)",
+                        segment.no_speech_prob, segment.avg_logprob, len(segment.text or ""),
                     )
                     continue
                 # 黑名单幻觉句：高置信（几乎确定是用户真说的）才放行
@@ -229,8 +229,8 @@ class WhisperServer:
                     segment.no_speech_prob > 0.1 or segment.avg_logprob < -0.3
                 ):
                     logger.info(
-                        "丢弃黑名单幻觉段 (no_speech_prob=%.2f, avg_logprob=%.2f): %r",
-                        segment.no_speech_prob, segment.avg_logprob, segment.text,
+                        "丢弃黑名单幻觉段 (no_speech_prob=%.2f, avg_logprob=%.2f, 文本长度=%d)",
+                        segment.no_speech_prob, segment.avg_logprob, len(segment.text or ""),
                     )
                     continue
                 texts.append(segment.text)
