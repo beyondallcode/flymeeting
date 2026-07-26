@@ -253,6 +253,13 @@ goto :fail
 echo.
 echo === 安装失败 / Install FAILED ===
 echo 请查看日志 / See log: %LOG%
+echo.
+echo 注意：该日志含本机路径与 Python 安装路径（通常包含你的 Windows 用户名），
+echo 以及 pip 使用的镜像源与代理。外发或贴到公开 issue 前请先自行检查删改。
+echo Note: this log contains local paths, your Python install path (usually
+echo including your Windows username), and the pip index/proxy in use.
+echo Review and redact it before sharing or posting it publicly.
+echo.
 echo 请勿改用系统 Python 或裸 "python" 命令绕过本安装器。
 echo Do not use system Python / bare "python" to work around this.
 >>"%LOG%" echo FAILED

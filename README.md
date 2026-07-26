@@ -91,7 +91,9 @@ cd Flymeeting
 .\install.bat
 ```
 
-它会：检查 64 位 Python 3.12 → 在项目下创建 `.venv` → 把 `requirements.txt` 装进该虚拟环境（并做冒烟校验）。日志写入同目录 `install.log`。
+它会：检查 64 位 Python 3.12 → 在项目下创建 `.venv` → 把 `requirements.txt` 装进该虚拟环境（并做冒烟校验）。日志写入同目录 `install.log`，每次运行覆盖重写。
+
+> **把 `install.log` 发给别人之前先看一眼**：它包含你的项目路径、Python 安装路径（通常含 Windows 用户名），以及 pip 使用的镜像源与代理地址。贴到公开 issue 或交给他人排错前，请自行检查并去掉不想公开的信息。该文件已在 `.gitignore` 中，不会被提交。
 
 首次安装依赖可能较久。失败时请阅读黑色窗口全文与 `install.log`，不要只看最后一行。不要额外安装 `torch`；它会和项目内附带的 Qwen llama.cpp OpenMP 运行库冲突。**不要**用系统 `python -m pip install -r requirements.txt`，以免污染全局 NumPy。
 

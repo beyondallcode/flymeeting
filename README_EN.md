@@ -91,7 +91,9 @@ Double-click `install.bat` in the project root, or in PowerShell:
 .\install.bat
 ```
 
-It checks for 64-bit Python 3.12, creates `.venv` in the project, installs `requirements.txt` into that environment, and runs a smoke check. Output is appended to `install.log` in the same folder.
+It checks for 64-bit Python 3.12, creates `.venv` in the project, installs `requirements.txt` into that environment, and runs a smoke check. Output is written to `install.log` in the same folder, overwritten on each run.
+
+> **Review `install.log` before sharing it.** It contains your project path, your Python installation path (which usually includes your Windows username), and the pip index and proxy in use. Strip anything you do not want public before pasting it into an issue or handing it to someone for troubleshooting. The file is in `.gitignore` and is never committed.
 
 First install may take a while. On failure, read the full console output and `install.log`—not only the last line. Do **not** install `torch`; it conflicts with the bundled Qwen llama.cpp OpenMP runtime. Do **not** run system `python -m pip install -r requirements.txt`, which can pollute global NumPy.
 
