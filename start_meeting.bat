@@ -1,6 +1,8 @@
 ﻿@echo off
 rem Flymeeting launcher: project .venv only. Never fall back to py/python.
 chcp 65001 >nul
+@echo off
+rem chcp above re-enables command echo on a real console; turn it off again.
 cd /d "%~dp0"
 set "VPY=%~dp0.venv\Scripts\python.exe"
 

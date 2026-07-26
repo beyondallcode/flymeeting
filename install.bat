@@ -3,6 +3,8 @@ rem Flymeeting dependency installer: project-local .venv only.
 rem Never call bare python / python3 / pip (Microsoft Store alias stubs).
 rem No delayed expansion: check errorlevel immediately after each command.
 chcp 65001 >nul
+@echo off
+rem chcp above re-enables command echo on a real console; turn it off again.
 setlocal
 cd /d "%~dp0"
 set "ROOT=%~dp0"
