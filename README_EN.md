@@ -21,17 +21,17 @@ The default engine is Qwen3-ASR. FunASR (standard / contextual) and Whisper can 
 
 | Model | Author notes (field use) | Approx. download | Best for | Download command | Install location |
 | --- | --- | ---: | --- | --- | --- |
-| FunASR fast/small | Smallest footprint, smooth on CPU; weaker hotword/replacement correction than contextual | ~230MB | Low-end PCs, everyday Chinese | `py -3.12 -m app.download_models funasr_standard` | ModelScope user cache (`~\.cache\modelscope\...`); download once, machine-wide |
-| FunASR contextual | Stronger hotword/replacement correction; overall accuracy a bit above Whisper | ~900MB | Names and jargon with a custom dictionary | `py -3.12 -m app.download_models funasr_contextual` | Same ModelScope user cache; download once, machine-wide |
-| Whisper multilingual | Broadest language coverage; pure Chinese accuracy below the others | ~3GB | Foreign / mixed-language content | `py -3.12 -m app.download_models whisper` | Default project `models\whisper\` (or `asr.whisper.model_dir` / public dir); framework cache layout; download once, machine-wide |
-| Qwen3-ASR accuracy-first | Best Chinese and CN/EN mix accuracy when resources allow (author’s daily primary) | ~2GB | Highest Chinese accuracy; discrete GPU preferred | `py -3.12 -m app.download_models qwen` | Machine-wide `C:\Users\Public\FlyModels\Qwen3-ASR\`; download once, machine-wide |
+| FunASR fast/small | Smallest footprint, smooth on CPU; weaker hotword/replacement correction than contextual | ~230MB | Low-end PCs, everyday Chinese | `.venv\Scripts\python.exe -m app.download_models funasr_standard` | ModelScope user cache (`~\.cache\modelscope\...`); download once, machine-wide |
+| FunASR contextual | Stronger hotword/replacement correction; overall accuracy a bit above Whisper | ~900MB | Names and jargon with a custom dictionary | `.venv\Scripts\python.exe -m app.download_models funasr_contextual` | Same ModelScope user cache; download once, machine-wide |
+| Whisper multilingual | Broadest language coverage; pure Chinese accuracy below the others | ~3GB | Foreign / mixed-language content | `.venv\Scripts\python.exe -m app.download_models whisper` | Default project `models\whisper\` (or `asr.whisper.model_dir` / public dir); framework cache layout; download once, machine-wide |
+| Qwen3-ASR accuracy-first | Best Chinese and CN/EN mix accuracy when resources allow (author’s daily primary) | ~2GB | Highest Chinese accuracy; discrete GPU preferred | `.venv\Scripts\python.exe -m app.download_models qwen` | Machine-wide `C:\Users\Public\FlyModels\Qwen3-ASR\`; download once, machine-wide |
 
 Notes above come from months of author daily use; microphones and accents differ. Meeting capture and dictation share the same engines, so the ranking still applies.
 
 Status only (no download):
 
 ```powershell
-py -3.12 -m app.download_models --status
+.\.venv\Scripts\python.exe -m app.download_models --status
 ```
 
 Switch engines by editing `config.json` (copied from `config.example.json`):
@@ -59,14 +59,14 @@ Released models use **pinned** versions—no silent chase of upstream “latest�
 - Python 3.12 64-bit
 - Git
 
-Install dependencies and launch with the **same** interpreter: `py -3.12`. Confirm first:
+Dependencies and runtime both use a **project-local** `.venv` created by `install.bat`. Packages are **not** installed into system Python, so the pinned `numpy==1.26.4` will not downgrade other apps on your machine. Confirm you have **64-bit Python 3.12** and the Windows launcher `py`:
 
 ```powershell
 py -0
 py -3.12 --version
 ```
 
-`py -0` lists what the Windows Python Launcher can see. The project uses system Python 3.12 and does **not** create a venv.
+`py -0` lists what the Windows Python Launcher can see. `install.bat` uses `py -3.12` **only to create** `.venv`; afterward `pip`, model downloads, and launchers always use `.venv\Scripts\python.exe` and **never** fall back to system `python` or the Microsoft Store alias.
 
 Qwen3-ASR defaults to Vulkan GPU acceleration; first load and warm-up take time. On CPU-only machines set `asr.qwen.llm_use_gpu` to `false` after creating `config.json` (much slower).
 
@@ -85,18 +85,30 @@ Run later commands from this project root (where `README.md`, `requirements.txt`
 
 ### 2. Dependencies
 
+Double-click `install.bat` in the project root, or in PowerShell:
+
 ```powershell
-py -3.12 -m pip install -r requirements.txt
+.\install.bat
 ```
 
-First install may take a while. On failure, read the full terminal error—not only the last line. Do **not** install `torch`; it conflicts with the bundled Qwen llama.cpp OpenMP runtime.
+It checks for 64-bit Python 3.12, creates `.venv` in the project, installs `requirements.txt` into that environment, and runs a smoke check. Output is written to `install.log` in the same folder, overwritten on each run.
+
+> **Review `install.log` before sharing it.** It contains your project path, your Python installation path (which usually includes your Windows username), and the pip index and proxy in use. Strip anything you do not want public before pasting it into an issue or handing it to someone for troubleshooting. The file is in `.gitignore` and is never committed.
+
+First install may take a while. On failure, read the full console output and `install.log`—not only the last line. Do **not** install `torch`; it conflicts with the bundled Qwen llama.cpp OpenMP runtime. Do **not** run system `python -m pip install -r requirements.txt`, which can pollute global NumPy.
+
+Environment problems the script can detect but **cannot fix for you** (self-help / IT):
+
+- Corporate HTTPS proxy / MITM certificates causing `pip` SSL failures
+- A custom pip index that lacks the required package versions or wheels
+- Antivirus blocking `.venv` creation or writes—add an exclusion for the project folder, delete `.venv`, and rerun `install.bat`
 
 ### 3. Download Qwen3-ASR (default engine)
 
-From the project root:
+From the project root, **after step 2** (the downloader needs packages inside `.venv`):
 
 ```powershell
-py -3.12 -m app.download_models qwen
+.\.venv\Scripts\python.exe -m app.download_models qwen
 ```
 
 About 1.9 GB from the [CapsWriter-Offline Models release](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models). The downloader verifies size and SHA-256, then **flattens** the three files into:
@@ -153,7 +165,7 @@ From the project root:
 .\start_meeting.bat
 ```
 
-The launcher only uses `py -3.12`. On failure check the console and `logs\flyping_meeting.log`. If the status bar says model init failed, revisit step 3.
+Launchers use only `.venv\Scripts\python.exe` (hidden launch uses `pythonw.exe`). If they report a missing virtual environment, run `install.bat` first. On failure check the console and `logs\flyping_meeting.log`. If the status bar says model init failed, revisit step 3.
 
 ## Usage
 

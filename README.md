@@ -21,17 +21,17 @@ Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同
 
 | 模型 | 特点（作者实测） | 预计下载 | 适合场景 | 下载命令 | 安装落点 |
 | --- | --- | ---: | --- | --- | --- |
-| FunASR 小巧快速 | 体积最小、CPU 流畅；热词和替换词的矫正能力弱于热词增强版 | 约 230MB | 低配电脑、日常中文输入 | `py -3.12 -m app.download_models funasr_standard` | ModelScope 用户级缓存（`~\.cache\modelscope\...`）；下一次、全机共用 |
-| FunASR 热词增强 | 热词、替换词矫正比小巧版强；整体准确率也比 Whisper 高一些 | 约 900MB | 人名、专业术语多，依赖自定义词库 | `py -3.12 -m app.download_models funasr_contextual` | 同上，ModelScope 用户级缓存；下一次、全机共用 |
-| Whisper 多语言 | 多语言覆盖最广；纯中文准确率不及其他几个 | 约 3GB | 外语和多语言内容 | `py -3.12 -m app.download_models whisper` | 默认项目 `models\whisper\`（或配置的 `asr.whisper.model_dir` / 公共目录）；框架缓存形态，下一次、全机共用 |
-| Qwen3-ASR 准确率优先 | 中文和中英混说准确率最高，不考虑资源占用时的最优选（作者日常主力） | 约 2GB | 追求中文转写最高准确率，有独显更佳 | `py -3.12 -m app.download_models qwen` | 机器级共享目录 `C:\Users\Public\FlyModels\Qwen3-ASR\`；下一次、全机共用 |
+| FunASR 小巧快速 | 体积最小、CPU 流畅；热词和替换词的矫正能力弱于热词增强版 | 约 230MB | 低配电脑、日常中文输入 | `.venv\Scripts\python.exe -m app.download_models funasr_standard` | ModelScope 用户级缓存（`~\.cache\modelscope\...`）；下一次、全机共用 |
+| FunASR 热词增强 | 热词、替换词矫正比小巧版强；整体准确率也比 Whisper 高一些 | 约 900MB | 人名、专业术语多，依赖自定义词库 | `.venv\Scripts\python.exe -m app.download_models funasr_contextual` | 同上，ModelScope 用户级缓存；下一次、全机共用 |
+| Whisper 多语言 | 多语言覆盖最广；纯中文准确率不及其他几个 | 约 3GB | 外语和多语言内容 | `.venv\Scripts\python.exe -m app.download_models whisper` | 默认项目 `models\whisper\`（或配置的 `asr.whisper.model_dir` / 公共目录）；框架缓存形态，下一次、全机共用 |
+| Qwen3-ASR 准确率优先 | 中文和中英混说准确率最高，不考虑资源占用时的最优选（作者日常主力） | 约 2GB | 追求中文转写最高准确率，有独显更佳 | `.venv\Scripts\python.exe -m app.download_models qwen` | 机器级共享目录 `C:\Users\Public\FlyModels\Qwen3-ASR\`；下一次、全机共用 |
 
 以上“特点”来自作者数月日常使用的实际体验，不同麦克风和口音下可能有差异，供选择参考。会议转写与键盘听写共用同一套引擎，实测结论同样适用。
 
 查询安装状态（不下载）：
 
 ```powershell
-py -3.12 -m app.download_models --status
+.\.venv\Scripts\python.exe -m app.download_models --status
 ```
 
 切换引擎时编辑 `config.json`（由 `config.example.json` 复制）：
@@ -59,14 +59,14 @@ py -3.12 -m app.download_models --status
 - Python 3.12 64 位
 - Git
 
-安装依赖和启动必须全程使用同一个解释器：`py -3.12`。先在 PowerShell 中确认：
+依赖安装与运行都使用**项目内** `.venv`（由 `install.bat` 创建），不会把包装进系统 Python，避免钉死 `numpy==1.26.4` 时降级你本机其它软件。请先确认本机有 **64 位 Python 3.12** 与 Windows 启动器 `py`：
 
 ```powershell
 py -0
 py -3.12 --version
 ```
 
-`py -0` 会列出 Windows Python Launcher 能找到的所有 Python。项目直接使用系统 Python 3.12，不创建或依赖 venv。
+`py -0` 会列出 Windows Python Launcher 能找到的所有 Python。`install.bat` 仅用 `py -3.12` **创建** `.venv`；之后 `pip`、模型下载与启动脚本一律使用 `.venv\Scripts\python.exe`，**禁止**回落系统 `python` / 微软商店别名。
 
 Qwen3-ASR 默认使用 Vulkan GPU 加速，首次加载和首次预热需要等待一段时间。如果机器只能使用 CPU，请在创建 `config.json` 后把 `asr.qwen.llm_use_gpu` 改为 `false`；CPU 推理会明显更慢。
 
@@ -85,18 +85,30 @@ cd Flymeeting
 
 ### 2. 安装依赖
 
+在资源管理器中双击项目根目录的 `install.bat`，或在 PowerShell 中：
+
 ```powershell
-py -3.12 -m pip install -r requirements.txt
+.\install.bat
 ```
 
-首次安装依赖可能较久。命令失败时不要只看最后一行，请从终端中查看完整报错。不要额外安装 `torch`；它会和项目内附带的 Qwen llama.cpp OpenMP 运行库冲突。
+它会：检查 64 位 Python 3.12 → 在项目下创建 `.venv` → 把 `requirements.txt` 装进该虚拟环境（并做冒烟校验）。日志写入同目录 `install.log`，每次运行覆盖重写。
+
+> **把 `install.log` 发给别人之前先看一眼**：它包含你的项目路径、Python 安装路径（通常含 Windows 用户名），以及 pip 使用的镜像源与代理地址。贴到公开 issue 或交给他人排错前，请自行检查并去掉不想公开的信息。该文件已在 `.gitignore` 中，不会被提交。
+
+首次安装依赖可能较久。失败时请阅读黑色窗口全文与 `install.log`，不要只看最后一行。不要额外安装 `torch`；它会和项目内附带的 Qwen llama.cpp OpenMP 运行库冲突。**不要**用系统 `python -m pip install -r requirements.txt`，以免污染全局 NumPy。
+
+脚本能识别但通常**无法替你修好**的环境问题（需自助或找 IT）：
+
+- 公司 HTTPS 代理 / MITM 证书导致 `pip` SSL 校验失败
+- 自定义 pip 镜像源缺少所需版本或架构的包
+- 杀毒软件拦截 `.venv` 创建或写入——将项目目录加入排除项后删除 `.venv` 再跑 `install.bat`
 
 ### 3. 下载 Qwen3-ASR 模型（默认引擎）
 
-在项目根目录运行：
+在项目根目录、**完成第 2 步之后**运行（模型下载依赖已装在 `.venv` 内的包）：
 
 ```powershell
-py -3.12 -m app.download_models qwen
+.\.venv\Scripts\python.exe -m app.download_models qwen
 ```
 
 下载量约 1.9 GB，来源是 [CapsWriter-Offline 的 Models 发布页](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models)。下载器会校验固定大小与 SHA-256，将三文件**拍平**安装到机器共享目录：
@@ -153,7 +165,7 @@ Copy-Item .\dictionary_local.example.json "$HOME\FlyVocab\dictionary_local.json"
 .\start_meeting.bat
 ```
 
-启动脚本只使用 `py -3.12`。启动失败时查看黑色终端窗口中的完整报错和 `logs\flyping_meeting.log`。如果状态栏提示“模型初始化失败”，回到第 3 步检查模型是否已就绪。
+启动脚本只使用 `.venv\Scripts\python.exe`（隐藏启动用 `pythonw.exe`）。若提示找不到虚拟环境，请先运行 `install.bat`。启动失败时查看黑色终端窗口中的完整报错和 `logs\flyping_meeting.log`。如果状态栏提示“模型初始化失败”，回到第 3 步检查模型是否已就绪。
 
 ## 使用
 
