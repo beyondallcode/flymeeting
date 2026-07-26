@@ -130,12 +130,30 @@ if errorlevel 1 goto :err_gate_numpy
 "%VPY%" -c "import numpy,onnxruntime,soundfile,librosa,keyboard,pyaudiowpatch,gguf,faster_whisper; print('smoke imports ok')" >> "%LOG%" 2>&1
 if errorlevel 1 goto :err_gate_smoke
 
+rem --- 14. First-run config: the app cannot start without config.json ---
+if exist "%ROOT%config.json" goto :config_ready
+if not exist "%ROOT%config.example.json" goto :err_no_example
+copy /y "%ROOT%config.example.json" "%ROOT%config.json" >nul 2>nul
+if not exist "%ROOT%config.json" goto :err_config_copy
+echo 已从 config.example.json 创建 config.json（首次安装）。
+echo Created config.json from config.example.json (first install).
+>>"%LOG%" echo created config.json from example
+goto :config_done
+:config_ready
+echo 已有 config.json，保留不动。
+echo Existing config.json kept as is.
+>>"%LOG%" echo config.json already present
+:config_done
+
 echo.
 echo === 安装成功 / Install succeeded ===
 echo 依赖已隔离安装在：%ROOT%.venv
 echo Dependencies are isolated in: %ROOT%.venv
 echo 系统 Python 未被修改。
 echo The system Python installation was not modified.
+echo.
+echo 配置文件 / Config file: %ROOT%config.json
+echo 需要换引擎或改热键时编辑它 / Edit it to switch engine or hotkeys.
 echo.
 echo 接下来 / Next steps:
 echo   1. 下载模型，例如 / Download a model, for example:
@@ -145,6 +163,19 @@ echo.
 >>"%LOG%" echo SUCCESS
 pause
 exit /b 0
+
+:err_no_example
+echo [错误/ERROR] 缺少 config.example.json，无法创建初始配置。项目文件不完整。
+echo [ERROR] config.example.json is missing; cannot create the initial config.
+echo 请重新下载或重新 clone 项目。/ Re-download or re-clone the project.
+>>"%LOG%" echo [ERROR] config.example.json missing
+goto :fail
+
+:err_config_copy
+echo [错误/ERROR] 无法创建 config.json。请检查文件夹写入权限。
+echo [ERROR] Could not create config.json. Check folder write permission.
+>>"%LOG%" echo [ERROR] config.json copy failed
+goto :fail
 
 :err_no_req
 echo [错误/ERROR] 未找到 requirements.txt。请在 Flymeeting 项目根目录运行本脚本。

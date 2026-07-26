@@ -30,7 +30,7 @@ class DownloadModelsCliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         for model_id in model_manager.MODEL_SPECS:
             self.assertIn(model_id, text)
-        self.assertIn("py -3.12 -m app.download_models <模型 id>", text)
+        self.assertIn(".venv\\Scripts\\python.exe -m app.download_models <模型 id>", text)
 
     def test_each_model_id_uses_the_same_download_entrypoint(self) -> None:
         for model_id in model_manager.MODEL_SPECS:

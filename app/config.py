@@ -163,7 +163,11 @@ def load_config(path: Optional[str] = None) -> Dict[str, Any]:
 
     expanded_path = os.path.expanduser(path)
     if not os.path.exists(expanded_path):
-        raise FileNotFoundError(f"Flymeeting 配置文件不存在：{expanded_path}")
+        raise FileNotFoundError(
+            f"Flymeeting 配置文件不存在：{expanded_path}\n"
+            "请运行 install.bat（会自动创建），或手动把 config.example.json 复制为 config.json。\n"
+            "Config file missing. Run install.bat, or copy config.example.json to config.json."
+        )
 
     try:
         with open(expanded_path, "r", encoding="utf-8") as f:

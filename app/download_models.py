@@ -51,7 +51,7 @@ def get_model_cache_path(model_name, revision):
         return str(model_dir)
     raise FileNotFoundError(
         f"未找到本地 FunASR 模型缓存：{_display_path(model_dir)}。"
-        "请先运行 py -3.12 -m app.download_models funasr_standard，"
+        "请先运行 .venv\\Scripts\\python.exe -m app.download_models funasr_standard，"
         "或按配置选择 funasr_contextual。"
     )
 
@@ -116,8 +116,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Flymeeting 四模型按需下载器（一次只下载一个模型）",
         epilog=(
-            "示例：py -3.12 -m app.download_models qwen；"
-            "py -3.12 -m app.download_models --status"
+            "示例：.venv\\Scripts\\python.exe -m app.download_models qwen；"
+            ".venv\\Scripts\\python.exe -m app.download_models --status"
         ),
     )
     parser.add_argument("model", nargs="?", choices=tuple(MODEL_SPECS), help="要下载的模型 id")
@@ -129,7 +129,7 @@ def main(argv=None) -> int:
         if args.status or not args.model:
             _print_models(qwen_path, whisper_path)
             if not args.model:
-                print("\n下载命令：py -3.12 -m app.download_models <模型 id>")
+                print("\n下载命令：.venv\\Scripts\\python.exe -m app.download_models <模型 id>")
             return 0
 
         spec = MODEL_SPECS[args.model]
