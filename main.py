@@ -100,6 +100,7 @@ DEFAULT_APP_CONFIG = {
 try:
     from app.config import load_config
     from app.funasr_server import FunASRServer
+    from app.gui_dialogs import HOTKEY_FIELDS, DictionaryEditor, HotkeySettings
     from app.output import type_text
     from app.resource_paths import (
         dictionary_path_candidates,
@@ -217,6 +218,28 @@ def load_app_config() -> dict:
         except Exception as exc:  # noqa: BLE001
             logger.warning("写入默认 config.json 失败: %s", exc)
     return config
+
+
+def save_hotkeys_to_config(hotkeys: dict) -> None:
+    """Merge hotkey values into config.json without dropping other sections."""
+    payload: dict
+    if APP_CONFIG_PATH.is_file():
+        try:
+            payload = json.loads(APP_CONFIG_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"无法读取 config.json：{exc}") from exc
+    else:
+        payload = json.loads(json.dumps(DEFAULT_APP_CONFIG))
+    section = payload.setdefault("hotkeys", {})
+    if not isinstance(section, dict):
+        section = {}
+        payload["hotkeys"] = section
+    for key in ("switch_source", "discord_sync", "toggle_pause", "stop_all"):
+        if key in hotkeys:
+            section[key] = str(hotkeys.get(key) or "")
+    APP_CONFIG_PATH.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 # 会议转写语气词过滤
@@ -1081,8 +1104,10 @@ class FlymeetingApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("Flymeeting")
-        self.geometry("880x180")
-        self.minsize(760, 180)
+        self.geometry("920x200")
+        self.minsize(800, 200)
+        self._dictionary_window: Optional[tk.Toplevel] = None
+        self._hotkey_window: Optional[tk.Toplevel] = None
 
         self.config_data = load_config(str(APP_CONFIG_PATH))
         validate_runtime_dependencies(self.config_data)
@@ -1170,7 +1195,8 @@ class FlymeetingApp(tk.Tk):
         self.mp3_btn = ttk.Button(bar, text="导出MP3", command=self.export_mp3, state=tk.DISABLED)
         self.mp3_btn.pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(bar, text="打开保存目录", command=self.open_records_dir).pack(side=tk.LEFT, padx=(0, 8))
-        ttk.Button(bar, text="词库", command=self.open_dictionary).pack(side=tk.LEFT)
+        ttk.Button(bar, text="词库", command=self.open_dictionary).pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Button(bar, text="快捷键", command=self.open_hotkey_settings).pack(side=tk.LEFT)
         self.source_var = tk.StringVar(value="音源: 内录")
         ttk.Label(bar, textvariable=self.source_var).pack(side=tk.RIGHT)
 
@@ -1184,46 +1210,77 @@ class FlymeetingApp(tk.Tk):
         )
         self.engine_status_label.grid(row=2, column=4, sticky="e", pady=(12, 0))
 
-        hk = self.app_config.get("hotkeys", {})
-        sw = hk.get("switch_source", "")
-        ds = hk.get("discord_sync", "")
-        pa = hk.get("toggle_pause", "")
+        self.hint_var = tk.StringVar()
+        self._refresh_hotkey_hint()
         hint = ttk.Label(
             root,
-            text="模型就绪后右下角出现常驻悬浮条（不抢焦点，可拖动），点绿色 [开始] 或点空白处即可开始。\n"
-            f"热键: {sw or '无'} 切音源 / {ds or '无'} Discord 前台时联动切 / {pa or '无'} 停·续转写"
-            f"（config.json 可改）。勾选 WAV 或 MD 后，按场次存到数据目录 records\\日期\\ 下"
-            f"（默认 %LOCALAPPDATA%\\Flymeeting）。",
+            textvariable=self.hint_var,
             foreground="#666666",
             justify="left",
         )
         hint.grid(row=3, column=0, columnspan=5, sticky="ew", pady=(6, 0))
 
+    def _refresh_hotkey_hint(self) -> None:
+        hk = self.app_config.get("hotkeys", {})
+        sw = hk.get("switch_source", "")
+        ds = hk.get("discord_sync", "")
+        pa = hk.get("toggle_pause", "")
+        st = hk.get("stop_all", "")
+        stop_part = f" / {st} 全停" if st else ""
+        self.hint_var.set(
+            "模型就绪后右下角出现常驻悬浮条（不抢焦点，可拖动），点绿色 [开始] 或点空白处即可开始。\n"
+            f"热键: {sw or '无'} 切音源 / {ds or '无'} Discord 前台时联动切 / {pa or '无'} 停·续转写"
+            f"{stop_part}（点「快捷键」可改，立即生效）。"
+            "勾选 WAV 或 MD 后，按场次存到数据目录 records\\日期\\ 下"
+            "（默认 %LOCALAPPDATA%\\Flymeeting）。"
+        )
+
     # ---------- 热键 ----------
 
-    def _register_hotkeys(self) -> None:
+    def _register_hotkeys(self, *, report_to_user: bool = False) -> list[str]:
+        """Register hotkeys from app_config. Returns human-readable failure lines."""
+        failures: list[str] = []
         if keyboard is None:
-            logger.warning("keyboard 模块不可用，热键未注册")
-            return
+            msg = "keyboard 模块不可用，热键未注册"
+            logger.warning(msg)
+            failures.append(msg)
+            if report_to_user:
+                messagebox.showwarning("快捷键", msg)
+            return failures
         hotkeys_cfg = self.app_config.get("hotkeys", {})
+        # 失败提示会直接进 messagebox，所以用界面上的中文标签而不是内部字段名
+        labels = {key: label for key, label, _help in HOTKEY_FIELDS}
         bindings = [
-            (hotkeys_cfg.get("switch_source", ""), self._hotkey_switch_source),
-            (hotkeys_cfg.get("discord_sync", ""), self._hotkey_discord_sync),
-            (hotkeys_cfg.get("toggle_pause", ""), self._hotkey_toggle_pause),
-            (hotkeys_cfg.get("stop_all", ""), self._hotkey_stop_all),
+            (labels["switch_source"], hotkeys_cfg.get("switch_source", ""), self._hotkey_switch_source),
+            (labels["discord_sync"], hotkeys_cfg.get("discord_sync", ""), self._hotkey_discord_sync),
+            (labels["toggle_pause"], hotkeys_cfg.get("toggle_pause", ""), self._hotkey_toggle_pause),
+            (labels["stop_all"], hotkeys_cfg.get("stop_all", ""), self._hotkey_stop_all),
         ]
-        seen: set[str] = set()
-        for combo, callback in bindings:
+        seen: dict[str, str] = {}
+        for name, combo, callback in bindings:
             combo = str(combo or "").strip().lower()
-            if not combo or combo in seen:
+            if not combo:
                 continue
-            seen.add(combo)
+            if combo in seen:
+                failures.append(f"{name} 与 {seen[combo]} 重复（{combo}），已跳过后者")
+                logger.warning("热键重复，跳过 %s=%s（已占用：%s）", name, combo, seen[combo])
+                continue
             try:
                 handle = keyboard.add_hotkey(combo, callback, suppress=False)
                 self._registered_hotkeys.append(handle)
-                logger.info("热键已注册: %s", combo)
+                seen[combo] = name
+                logger.info("热键已注册: %s=%s", name, combo)
             except Exception as exc:  # noqa: BLE001
-                logger.error("注册热键 %s 失败: %s", combo, exc)
+                failures.append(f"{name}（{combo}）注册失败：{exc}")
+                logger.error("注册热键 %s=%s 失败: %s", name, combo, exc)
+        if report_to_user and failures:
+            messagebox.showwarning(
+                "部分快捷键未生效",
+                "以下快捷键未能注册（可能与其它软件冲突，或写法不被支持）：\n\n"
+                + "\n".join(failures)
+                + "\n\n可换一组组合键后重试。",
+            )
+        return failures
 
     def _cleanup_hotkeys(self) -> None:
         if keyboard is None:
@@ -1601,22 +1658,92 @@ class FlymeetingApp(tk.Tk):
             return
         os.startfile(str(target))
 
-    def open_dictionary(self) -> None:
+    def _resolve_vocab_path(self) -> Path:
+        """Return the private dictionary path; create a template file if missing."""
         dictionary_cfg = self.config_data.get("dictionary") or {}
         target = resolve_dictionary_path(dictionary_cfg.get("path"), APP_DIR)
-        created = False
-        try:
-            if target is None:
+        if target is None:
+            configured = str(dictionary_cfg.get("path") or "").strip()
+            if configured:
+                target = Path(os.path.expandvars(os.path.expanduser(configured)))
+            else:
                 target = dictionary_path_candidates(None, APP_DIR)[0]
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(APP_DIR / "dictionary_local.example.json", target)
-                created = True
-            os.startfile(str(target))
-        except OSError as exc:
-            messagebox.showerror("打开词库失败", f"无法创建或打开词库文件:\n{exc}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            example = APP_DIR / "dictionary_local.example.json"
+            if example.is_file() and not target.is_file():
+                shutil.copy2(example, target)
+        return target
+
+    def open_dictionary(self) -> None:
+        """Open in-app dictionary editor (no longer dumps raw JSON for the user)."""
+        if self._dictionary_window is not None and self._dictionary_window.winfo_exists():
+            self._dictionary_window.lift()
+            self._dictionary_window.focus_set()
             return
-        prefix = "已创建词库模板" if created else "词库"
-        self._set_status(f"{prefix}：{target}。保存后下一场转写生效。")
+        try:
+            target = self._resolve_vocab_path()
+        except OSError as exc:
+            messagebox.showerror("打开词库失败", f"无法定位或创建词库文件:\n{exc}")
+            return
+        self._dictionary_window = DictionaryEditor(
+            self,
+            target,
+            on_saved=self._on_dictionary_saved,
+            example_path=APP_DIR / "dictionary_local.example.json",
+            # 不同引擎认错的词不一样，面板要落在实际在用的那张表上
+            engine=(self.config_data.get("asr") or {}).get("engine"),
+        )
+        self._set_status(f"词库：{target}。在面板中保存后，下一场转写生效。")
+
+    def _on_dictionary_saved(self, path: Path) -> None:
+        """Keep memory dictionary in sync after editor save; next session uses it."""
+        try:
+            refreshed = load_config(str(APP_CONFIG_PATH))
+            self.config_data["dictionary"] = refreshed["dictionary"]
+        except Exception as exc:  # noqa: BLE001
+            logger.error("保存后重载词库失败: %s", exc)
+            messagebox.showwarning(
+                "词库已写入文件",
+                f"文件已保存到：\n{path}\n\n但重载进内存失败：{exc}\n"
+                "请在下一场「开始转写」前确认 config / 词库路径正确。",
+            )
+            return
+        self._set_status(f"词库已保存：{path}。下一场转写生效。")
+
+    def open_hotkey_settings(self) -> None:
+        if self._hotkey_window is not None and self._hotkey_window.winfo_exists():
+            self._hotkey_window.lift()
+            self._hotkey_window.focus_set()
+            return
+        current = dict(self.app_config.get("hotkeys") or {})
+        self._hotkey_window = HotkeySettings(
+            self,
+            current,
+            on_apply=self._apply_hotkeys,
+        )
+
+    def _apply_hotkeys(self, hotkeys: dict) -> tuple[bool, str]:
+        """Persist hotkeys, re-register immediately. Returns (ok, message)."""
+        try:
+            save_hotkeys_to_config(hotkeys)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("写入快捷键失败: %s", exc)
+            return False, f"无法写入 config.json：{exc}"
+
+        self.app_config.setdefault("hotkeys", {}).update(
+            {key: str(hotkeys.get(key) or "") for key in ("switch_source", "discord_sync", "toggle_pause", "stop_all")}
+        )
+        self._cleanup_hotkeys()
+        failures = self._register_hotkeys(report_to_user=False)
+        self._refresh_hotkey_hint()
+        if failures:
+            return False, (
+                "配置已保存，但部分快捷键注册失败：\n\n"
+                + "\n".join(failures)
+                + "\n\n已注册的键仍可用；请换一组未占用的组合键。"
+            )
+        self._set_status("快捷键已更新并立即生效。")
+        return True, "快捷键已保存并立即生效（无需重启）。"
 
     def _set_status(self, text: str) -> None:
         """只更新主窗口状态栏；悬浮条保持安静，事件走 _on_transcriber_status。"""
