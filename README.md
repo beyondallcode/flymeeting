@@ -2,7 +2,7 @@
 
 [English](README_EN.md)
 
-> 当前版本：Windows 开发者预览版 v0.1。完成标准是陌生用户能够从零安装、下载模型并跑通一场转写；免配置安装版将随后提供。macOS 不在本次发布范围内。
+> 当前版本：Windows 开发者预览版 v0.1 系列（最新发布版见 [Releases](https://github.com/beyondallcode/flymeeting/releases/latest)，请从那里获取）。完成标准是陌生用户能够从零安装、下载模型并跑通一场转写；免配置安装版将随后提供。macOS 不在本次发布范围内。
 
 Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同时支持系统内录与麦克风，把识别结果直接输入当前光标所在窗口，并以不抢焦点的悬浮条控制整场会议。
 
