@@ -1263,7 +1263,8 @@ class FlymeetingApp(tk.Tk):
         try:
             init_result = self.server.initialize()
             if not init_result or not init_result.get("success"):
-                raise RuntimeError(str(init_result))
+                # 只取 error 正文：整个 dict 进状态栏，用户看到的是一串大括号
+                raise RuntimeError((init_result or {}).get("error") or str(init_result))
             self.transcriber = Transcriber(
                 self.config_data, self.server, self._on_transcriber_status, app_config=self.app_config
             )

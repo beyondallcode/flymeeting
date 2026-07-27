@@ -129,7 +129,7 @@ class QwenServer:
                     "缺少 Qwen3-ASR 模型。请下载模型，并放到 "
                     r"C:\Users\Public\FlyModels\Qwen3-ASR 或项目 models\Qwen3-ASR，"
                     "也可在 config.json 的 asr.qwen.model_dir 指定路径。"
-                    "自动下载命令：.venv\\Scripts\\python.exe -m app.download_models。"
+                    "自动下载命令：.venv\\Scripts\\python.exe -m app.download_models qwen。"
                     f"已查找：{searched}"
                 ),
             }
@@ -140,7 +140,7 @@ class QwenServer:
                 "success": False,
                 "error": (
                     f"Qwen3-ASR 模型文件不完整，缺少：{', '.join(missing)}；目录：{self.model_dir}。"
-                    "请运行：.venv\\Scripts\\python.exe -m app.download_models"
+                    "请运行：.venv\\Scripts\\python.exe -m app.download_models qwen"
                 ),
             }
         logger.info("Qwen3-ASR 模型路径：%s", self.model_dir)

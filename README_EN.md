@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-> Current release: Windows developer preview **v0.1**. Success means a stranger can install from scratch, download a model, and finish one real transcription session. A zero-config installer will follow. macOS is out of scope for this release.
+> Current release: Windows developer preview **v0.1 series** — get the newest build from [Releases](https://github.com/beyondallcode/flymeeting/releases/latest). Success means a stranger can install from scratch, download a model, and finish one real transcription session. A zero-config installer will follow. macOS is out of scope for this release.
 
 Flymeeting is a Windows meeting transcription tool: capture system loopback or a microphone, run local ASR, type the result at the current caret, and control the session from a non-activating floating bar.
 
