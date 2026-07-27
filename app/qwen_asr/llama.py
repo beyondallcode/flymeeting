@@ -16,7 +16,14 @@ from . import logger
 # =========================================================================
 # Configuration
 # =========================================================================
-LOGS = True      # 是否在 logger 文件中记录 llama.cpp 的日志
+LOGS = True      # 注册回调；默认只转发 ERROR/WARN
+
+
+def _verbose_logs_enabled():
+    """INFO/DEBUG 可能包含模型输入细节，只允许显式开启。"""
+    return os.environ.get("QWEN_LLAMA_VERBOSE_LOGS", "").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
 
 # =========================================================================
 # Type Definitions
@@ -157,23 +164,22 @@ llama_sampler_accept = None
 def logger_callback(level, message, user_data):
     """
     llama.cpp 日志回调函数
-    llama.cpp / ggml 级别：1=DEBUG, 2=INFO, 3=WARN, 4=ERROR, 5=CONT。
+    当前随包运行库实测级别：1=DEBUG, 2=INFO, 3=WARN, 4=ERROR, 5=CONT。
     """
     if not message: return
     try:
         msg_str = message.decode('utf-8', errors='replace').strip()
         if not msg_str or msg_str in ['.', '\n']: return
         
-        if level <= 1:
-            logger.debug(f"[llama.cpp] {msg_str}")
-        elif level == 2:
-            logger.info(f"[llama.cpp] {msg_str}")
-        elif level == 3:
-            logger.warning(f"[llama.cpp] {msg_str}")
+        if level == 3:
+            logger.warning("[llama.cpp] %s", msg_str)
         elif level == 4:
-            logger.error(f"[llama.cpp] {msg_str}")
-        else:
-            logger.info(f"[llama.cpp] {msg_str}")
+            logger.error("[llama.cpp] %s", msg_str)
+        elif _verbose_logs_enabled():
+            if level == 2:
+                logger.info("[llama.cpp] %s", msg_str)
+            else:
+                logger.debug("[llama.cpp] %s", msg_str)
     except Exception as e:
         print(f"日志回调出错: {e}")
 
