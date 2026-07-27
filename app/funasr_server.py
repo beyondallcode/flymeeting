@@ -14,6 +14,7 @@ import os
 import sys
 import warnings
 import time
+from pathlib import Path
 
 # 过滤掉 jieba 的 pkg_resources 弃用警告
 warnings.filterwarnings("ignore", category=UserWarning, module="jieba._compat")
@@ -26,6 +27,20 @@ os.environ.setdefault("FUNASR_DEVICE", "cpu")
 from app.funasr_config import MODEL_REVISION, MODELS, resolve_asr_model_name
 from app.download_models import get_model_cache_path
 from app.logging_config import setup_logging
+
+
+def _audio_log_fields(audio_path):
+    path = Path(audio_path)
+    suffix = path.suffix.lower()
+    if not (1 < len(suffix) <= 11 and suffix[1:].isascii() and suffix[1:].isalnum()):
+        suffix = "<其他>"
+    try:
+        exists = path.exists()
+        size = path.stat().st_size if exists else None
+    except OSError:
+        exists = False
+        size = None
+    return suffix, size if size is not None else "未知", "是" if exists else "否"
 
 
 logger = logging.getLogger(__name__)
@@ -418,7 +433,10 @@ class FunASRServer:
             if not os.path.exists(audio_path):
                 return {"success": False, "error": f"音频文件不存在: {audio_path}"}
 
-            logger.info(f"开始转录音频文件: {audio_path}")
+            logger.info(
+                "开始转录音频文件: 扩展名=%s，字节数=%s，存在=%s",
+                *_audio_log_fields(audio_path),
+            )
 
             # 设置默认选项
             default_options = {

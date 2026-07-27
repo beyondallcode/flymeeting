@@ -19,6 +19,20 @@ from app.resource_paths import resolve_model_dir
 
 logger = logging.getLogger(__name__)
 
+
+def _audio_log_fields(audio_path):
+    path = Path(audio_path)
+    suffix = path.suffix.lower()
+    if not (1 < len(suffix) <= 11 and suffix[1:].isascii() and suffix[1:].isalnum()):
+        suffix = "<其他>"
+    try:
+        exists = path.exists()
+        size = path.stat().st_size if exists else None
+    except OSError:
+        exists = False
+        size = None
+    return suffix, size if size is not None else "未知", "是" if exists else "否"
+
 # 中文增强模型（faster-whisper 格式，首次使用时从 HuggingFace 下载约 3GB，之后完全离线）
 DEFAULT_WHISPER_MODEL = os.environ.get(
     "FLYMEETING_WHISPER_MODEL", "XA9/Belle-faster-whisper-large-v3-zh-punct"
@@ -192,7 +206,10 @@ class WhisperServer:
         initial_prompt = (f"常用词汇：{hotword}。" if hotword else "") + BASE_INITIAL_PROMPT
 
         try:
-            logger.info("开始 Whisper 转录: %s", audio_path)
+            logger.info(
+                "开始 Whisper 转录: 扩展名=%s，字节数=%s，存在=%s",
+                *_audio_log_fields(audio_path),
+            )
             segments, info = self.model.transcribe(
                 audio_path,
                 language="zh",

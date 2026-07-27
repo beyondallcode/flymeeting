@@ -40,6 +40,7 @@ def apply_text_rules(text: str, config: dict[str, Any] | None, engine: str | Non
 
     updated = text
     applied = 0
+    invalid_regex_failures = 0
     for rule in replacements:
         source, target, use_regex = _read_rule(rule)
         if not source:
@@ -50,8 +51,13 @@ def apply_text_rules(text: str, config: dict[str, Any] | None, engine: str | Non
             try:
                 updated = re.sub(source, target, updated)
             except re.error as exc:
-                # 不写规则正文（词库保密），只记长度与错误类型
-                logger.warning("跳过无效替换正则: %d 字规则 (%s)", len(source), exc)
+                invalid_regex_failures += 1
+                logger.warning(
+                    "跳过无效替换正则: %d 字规则；本次累计 %d 条；错误类型=%s",
+                    len(source),
+                    invalid_regex_failures,
+                    type(exc).__name__,
+                )
                 continue
         else:
             updated = updated.replace(source, target)
@@ -70,6 +76,8 @@ def apply_text_rules(text: str, config: dict[str, Any] | None, engine: str | Non
 # 音素纠错器缓存：热词表/阈值不变就复用（索引构建只做一次）
 _phoneme_corrector = None
 _phoneme_corrector_key: tuple | None = None
+_phoneme_init_failures = 0
+_phoneme_execution_failures = 0
 
 
 def apply_phoneme_correction(text: str, config: dict[str, Any] | None) -> str:
@@ -80,6 +88,7 @@ def apply_phoneme_correction(text: str, config: dict[str, Any] | None) -> str:
     phoneme_correction.enabled 控制开关，代码缺省关闭（安全值进代码的老规矩）。
     """
     global _phoneme_corrector, _phoneme_corrector_key
+    global _phoneme_init_failures, _phoneme_execution_failures
 
     if not text or not config:
         return text
@@ -104,7 +113,15 @@ def apply_phoneme_correction(text: str, config: dict[str, Any] | None) -> str:
             corrector = PhonemeCorrector(threshold=threshold)
             corrector.update_hotwords("\n".join(hotwords))
         except Exception as exc:  # noqa: BLE001
-            logger.warning("音素纠错器初始化失败，本次配置内不再重试: %s", exc)
+            _phoneme_init_failures += 1
+            logger.warning(
+                "音素纠错器初始化失败，本次配置内不再重试: 累计 %d 次；"
+                "热词 %d 条、共 %d 字；错误类型=%s",
+                _phoneme_init_failures,
+                len(hotwords),
+                sum(len(item) for item in hotwords),
+                type(exc).__name__,
+            )
             corrector = None
         _phoneme_corrector = corrector
         _phoneme_corrector_key = cache_key
@@ -115,7 +132,13 @@ def apply_phoneme_correction(text: str, config: dict[str, Any] | None) -> str:
     try:
         result = _phoneme_corrector.correct(text)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("音素纠错执行出错，返回原文: %s", exc)
+        _phoneme_execution_failures += 1
+        logger.warning(
+            "音素纠错执行出错，返回原文: 累计 %d 次；输入 %d 字；错误类型=%s",
+            _phoneme_execution_failures,
+            len(text),
+            type(exc).__name__,
+        )
         return text
 
     for source, hotword, score in result.matchs:
