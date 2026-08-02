@@ -9,11 +9,13 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 from app.resource_paths import (
+    PROJECT_ROOT,
     dictionary_path_candidates,
     resolve_data_root,
     resolve_dictionary_path,
     resolve_runtime_data_dirs,
 )
+from app.runtime_profile import assert_profile_path, bind_runtime_profile
 
 
 logger = logging.getLogger(__name__)
@@ -161,7 +163,8 @@ def load_config(path: Optional[str] = None) -> Dict[str, Any]:
     if not path:
         return config
 
-    expanded_path = os.path.expanduser(path)
+    layout = bind_runtime_profile(PROJECT_ROOT)
+    expanded_path = str(assert_profile_path(os.path.expanduser(path), layout, "config"))
     if not os.path.exists(expanded_path):
         raise FileNotFoundError(
             f"Flymeeting 配置文件不存在：{expanded_path}\n"

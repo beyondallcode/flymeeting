@@ -7,6 +7,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
+from app.runtime_profile import (
+    CANDIDATE,
+    DEVELOPMENT,
+    DATA_ROOT_ENV,
+    DICTIONARY_PATH_ENV,
+    assert_plain_single_link,
+    bind_runtime_profile,
+)
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PUBLIC_DIR = Path(os.environ.get("SystemDrive", "C:")) / "Users" / "Public"
@@ -20,21 +29,23 @@ def _expanded(path: str | os.PathLike[str] | None) -> Optional[Path]:
 
 
 def default_data_root() -> Path:
-    """Default runtime data root: %LOCALAPPDATA%\\Flymeeting on Windows."""
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        return Path(local) / "Flymeeting"
-    # Non-Windows / missing LOCALAPPDATA fallback (product is Windows-first).
-    return Path.home() / "AppData" / "Local" / "Flymeeting"
+    """Return the data root already bound to this process profile."""
+    return bind_runtime_profile(PROJECT_ROOT).data_root
 
 
 def resolve_data_root(explicit: str | os.PathLike[str] | None = None) -> Path:
-    """Resolve data_root from config (supports %VAR% and ~). Empty → default."""
+    """Resolve data_root without crossing a development/candidate boundary."""
+    layout = bind_runtime_profile(PROJECT_ROOT)
     if explicit is None or not str(explicit).strip():
-        return default_data_root().resolve()
+        return layout.data_root
     expanded = _expanded(str(explicit).strip())
     if expanded is None:
-        return default_data_root().resolve()
+        return layout.data_root
+    if layout.profile in {DEVELOPMENT, CANDIDATE} and expanded != layout.data_root:
+        raise RuntimeError(
+            f"{layout.profile} profile 拒绝配置其他数据根：{expanded}；"
+            f"期望 {layout.data_root}。"
+        )
     return expanded
 
 
@@ -96,16 +107,22 @@ def model_dir_candidates(
 ) -> list[Path]:
     """Return model locations in configured, shared, then repository order."""
 
+    layout = bind_runtime_profile(PROJECT_ROOT)
     candidates: list[Path] = []
     explicit = _expanded(explicit_path)
     if explicit is not None:
+        if layout.profile == CANDIDATE:
+            try:
+                explicit.relative_to(PUBLIC_MODEL_ROOT.resolve())
+            except ValueError as exc:
+                raise RuntimeError(
+                    f"candidate 只允许复用共享模型根 {PUBLIC_MODEL_ROOT.resolve()}，"
+                    f"拒绝外部模型路径 {explicit}。"
+                ) from exc
         candidates.append(explicit)
-    candidates.extend(
-        [
-            PUBLIC_MODEL_ROOT / model_name,
-            PROJECT_ROOT / "models" / model_name,
-        ]
-    )
+    candidates.append(PUBLIC_MODEL_ROOT / model_name)
+    if layout.profile != CANDIDATE:
+        candidates.append(PROJECT_ROOT / "models" / model_name)
     # Avoid checking the same directory twice when config points at a default.
     return list(dict.fromkeys(candidates))
 
@@ -135,18 +152,21 @@ def dictionary_path_candidates(
 ) -> list[Path]:
     """Return private dictionary locations without opening any dictionary file."""
 
-    root = _expanded(project_root) or PROJECT_ROOT
+    _ = project_root
+    layout = bind_runtime_profile(PROJECT_ROOT)
+    forced = _expanded(os.environ.get(DICTIONARY_PATH_ENV))
+    if forced is not None:
+        return [forced]
     candidates: list[Path] = []
     explicit = _expanded(explicit_path)
     if explicit is not None:
-        candidates.append(explicit)
-    candidates.extend(
-        [
-            Path.home() / "FlyVocab" / "dictionary_local.json",
-            root / "dictionary_local.json",
-        ]
-    )
-    return list(dict.fromkeys(candidates))
+        if layout.profile in {DEVELOPMENT, CANDIDATE} and explicit != layout.dictionary:
+            raise RuntimeError(
+                f"{layout.profile} profile 拒绝配置其他词库：{explicit}；"
+                f"期望 {layout.dictionary}。"
+            )
+        return [explicit]
+    return [layout.dictionary]
 
 
 def resolve_dictionary_path(
@@ -155,7 +175,10 @@ def resolve_dictionary_path(
 ) -> Optional[Path]:
     """Return the first existing private dictionary in configured priority order."""
 
+    layout = bind_runtime_profile(PROJECT_ROOT)
     for candidate in dictionary_path_candidates(explicit_path, project_root):
         if candidate.is_file():
+            if layout.profile in {DEVELOPMENT, CANDIDATE}:
+                assert_plain_single_link(candidate, "私人词库")
             return candidate
     return None

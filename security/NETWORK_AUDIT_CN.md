@@ -54,7 +54,7 @@ Flymeeting 的语音识别使用本地模型文件。选定的模型安装完成
 | URL（默认可被 `FLYMEETING_QWEN_MODEL_URL` 覆盖） | `https://github.com/HaujetZhao/CapsWriter-Offline/releases/download/models/Qwen3-ASR-1.7B-q5_k.zip` |
 | 大小（字节） | `1951570656` |
 | SHA-256 | `f40040fe62a5ef0c09f8699fdbcb30f18bb8ae2bcd515ed4954e1f62b8b0e88f` |
-| 落点 | `%PUBLIC%\FlyModels\Qwen3-ASR\`（通常即 `C:\Users\Public\FlyModels\Qwen3-ASR\`） |
+| 落点 | `%PUBLIC%\FlyModels\qwen3-asr-1.7b\`（通常即 `C:\Users\Public\FlyModels\qwen3-asr-1.7b\`）；旧名 `Qwen3-ASR\` 在一个兼容周期内只读互认 |
 
 源码：`app/model_manager.py` 中 `QWEN_MODEL_*` 与 `_download_file` / `download_qwen`。
 

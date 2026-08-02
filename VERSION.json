@@ -1,0 +1,14 @@
+{
+  "data_schema_max": 1,
+  "data_schema_min": 1,
+  "generated_by": "flymeeting-release-builder/1",
+  "git_commit": "0643147aeed66dff84a26a52b90d43d7de4b1cf3",
+  "git_commit_short": "0643147aeed6",
+  "git_commit_time": "2026-08-02T13:32:16+07:00",
+  "product": "Flymeeting",
+  "requirements_lock_sha256": "ab1bea75836e6828d8842fb6140e092224ee3e426aa6c15cfce842658584071a",
+  "requirements_sha256": "eb4ed202f1dcd4130b498f7be224f745c2675f1bc74e61a495668bf56f785843",
+  "runtime_id": "py312-flymeeting-r1",
+  "version": "0.2.0-rc.3",
+  "version_channel": "candidate"
+}

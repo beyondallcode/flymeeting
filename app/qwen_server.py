@@ -20,10 +20,11 @@ from difflib import SequenceMatcher
 
 import numpy as np
 
-from app.resource_paths import model_dir_candidates, resolve_model_dir
+from app.resource_paths import model_dir_candidates
 
 
-QWEN_MODEL_NAME = "Qwen3-ASR"
+QWEN_MODEL_NAME = "qwen3-asr-1.7b"
+QWEN_LEGACY_MODEL_NAME = "Qwen3-ASR"
 QWEN_REQUIRED_FILES = (
     "qwen3_asr_encoder_frontend.onnx",
     "qwen3_asr_encoder_backend.onnx",
@@ -102,11 +103,17 @@ def _hotword_coverage(compact_text: str, prompt_terms: str) -> float:
 class QwenServer:
     def __init__(self, qwen_config=None):
         cfg = dict(qwen_config or {})
-        self.model_candidates = model_dir_candidates(cfg.get("model_dir"), QWEN_MODEL_NAME)
-        resolved_model_dir = resolve_model_dir(
-            cfg.get("model_dir"),
-            QWEN_MODEL_NAME,
-            QWEN_REQUIRED_FILES,
+        canonical = model_dir_candidates(cfg.get("model_dir"), QWEN_MODEL_NAME)
+        legacy = model_dir_candidates(None, QWEN_LEGACY_MODEL_NAME)
+        self.model_candidates = list(dict.fromkeys((*canonical, *legacy)))
+        resolved_model_dir = next(
+            (
+                path
+                for path in self.model_candidates
+                if path.is_dir()
+                and all((path / name).is_file() for name in QWEN_REQUIRED_FILES)
+            ),
+            None,
         )
         self.model_dir = str(resolved_model_dir) if resolved_model_dir else ""
         self.chunk_size = float(cfg.get("chunk_size", 80.0))
@@ -127,7 +134,7 @@ class QwenServer:
                 "success": False,
                 "error": (
                     "缺少 Qwen3-ASR 模型。请下载模型，并放到 "
-                    r"C:\Users\Public\FlyModels\Qwen3-ASR 或项目 models\Qwen3-ASR，"
+                    r"C:\Users\Public\FlyModels\qwen3-asr-1.7b（兼容旧目录 Qwen3-ASR），"
                     "也可在 config.json 的 asr.qwen.model_dir 指定路径。"
                     "自动下载命令：.venv\\Scripts\\python.exe -m app.download_models qwen。"
                     f"已查找：{searched}"

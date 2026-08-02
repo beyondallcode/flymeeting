@@ -3,6 +3,10 @@ __pycache__/
 
 .venv/
 install.log
+.flymeeting-development
+
+dist/
+build/
 
 config.json
 logs/

@@ -189,11 +189,15 @@ class QwenModelManagerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name)
-        self.public_dir = self.root / "public" / "FlyModels" / "Qwen3-ASR"
-        self.project_dir = self.root / "project" / "models" / "Qwen3-ASR"
+        self.public_dir = self.root / "public" / "FlyModels" / "qwen3-asr-1.7b"
+        self.project_dir = self.root / "project" / "models" / "qwen3-asr-1.7b"
+        self.legacy_public_dir = self.root / "public" / "FlyModels" / "Qwen3-ASR"
+        self.legacy_project_dir = self.root / "project" / "models" / "Qwen3-ASR"
         self.patches = [
             patch.object(model_manager, "QWEN_DOWNLOAD_DIR", self.public_dir),
             patch.object(model_manager, "QWEN_PROJECT_DIR", self.project_dir),
+            patch.object(model_manager, "QWEN_LEGACY_PUBLIC_DIR", self.legacy_public_dir),
+            patch.object(model_manager, "QWEN_LEGACY_PROJECT_DIR", self.legacy_project_dir),
         ]
         for item in self.patches:
             item.start()
@@ -273,6 +277,30 @@ class QwenModelManagerTests(unittest.TestCase):
                     )
                 )
                 download_file.assert_not_called()
+
+    def test_canonical_name_wins_over_complete_legacy_directory(self) -> None:
+        self._write_model(self.legacy_public_dir)
+        self._write_model(self.public_dir)
+
+        with patch.object(model_manager, "_download_file") as download_file:
+            result = model_manager.download_qwen()
+
+        self.assertEqual(result, self.public_dir)
+        download_file.assert_not_called()
+
+    def test_complete_legacy_directory_is_reused_without_move_or_download(self) -> None:
+        self._write_model(self.legacy_public_dir)
+
+        with patch.object(model_manager, "_download_file") as download_file:
+            result = model_manager.download_qwen()
+
+        self.assertEqual(result, self.legacy_public_dir)
+        self.assertFalse(self.public_dir.exists())
+        download_file.assert_not_called()
+
+    def test_missing_both_names_reports_not_installed(self) -> None:
+        self.assertIsNone(model_manager.installed_qwen_path())
+        self.assertFalse(model_manager.is_installed("qwen"))
 
     def test_incomplete_explicit_and_project_paths_are_not_overwritten(self) -> None:
         explicit = self.root / "configured" / "Qwen3-ASR"

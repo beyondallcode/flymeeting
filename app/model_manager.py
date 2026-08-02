@@ -27,9 +27,12 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 PROJECT_MODEL_ROOT = PROJECT_DIR / "models"
 FUNASR_CACHE_ROOT = Path.home() / ".cache" / "modelscope" / "hub" / "models" / "iic"
 
-QWEN_MODEL_NAME = "Qwen3-ASR"
+QWEN_MODEL_NAME = "qwen3-asr-1.7b"
+QWEN_LEGACY_MODEL_NAME = "Qwen3-ASR"
 QWEN_DOWNLOAD_DIR = PUBLIC_MODEL_ROOT / QWEN_MODEL_NAME
 QWEN_PROJECT_DIR = PROJECT_MODEL_ROOT / QWEN_MODEL_NAME
+QWEN_LEGACY_PUBLIC_DIR = PUBLIC_MODEL_ROOT / QWEN_LEGACY_MODEL_NAME
+QWEN_LEGACY_PROJECT_DIR = PROJECT_MODEL_ROOT / QWEN_LEGACY_MODEL_NAME
 QWEN_MODEL_URL = os.environ.get(
     "FLYMEETING_QWEN_MODEL_URL",
     "https://github.com/HaujetZhao/CapsWriter-Offline/releases/download/models/Qwen3-ASR-1.7B-q5_k.zip",
@@ -126,7 +129,14 @@ def qwen_model_candidates(
     explicit = _expanded(explicit_path)
     if explicit is not None:
         candidates.append(explicit)
-    candidates.extend((QWEN_DOWNLOAD_DIR, QWEN_PROJECT_DIR))
+    candidates.extend(
+        (
+            QWEN_DOWNLOAD_DIR,
+            QWEN_PROJECT_DIR,
+            QWEN_LEGACY_PUBLIC_DIR,
+            QWEN_LEGACY_PROJECT_DIR,
+        )
+    )
     return list(dict.fromkeys(candidates))
 
 
@@ -347,6 +357,10 @@ def download_qwen(
     explicit_path: str | os.PathLike[str] | None = None,
 ) -> Path:
     """Install Qwen into the public model directory unless any candidate is ready."""
+    from app.runtime_profile import CANDIDATE, bind_runtime_profile
+
+    if bind_runtime_profile(PROJECT_DIR).profile == CANDIDATE:
+        raise RuntimeError("candidate 只复用已安装的共享模型，不允许下载模型。")
     callback = progress or (lambda _stage, _detail, _done, _total: None)
     existing = installed_qwen_path(explicit_path)
     if existing is not None:
@@ -418,6 +432,10 @@ def download(
     qwen_explicit_path: str | os.PathLike[str] | None = None,
     whisper_explicit_path: str | os.PathLike[str] | None = None,
 ) -> Path:
+    from app.runtime_profile import CANDIDATE, PROFILE_ENV
+
+    if os.environ.get(PROFILE_ENV, "").strip().casefold() == CANDIDATE:
+        raise RuntimeError("candidate 只复用已安装的共享模型，不允许下载模型。")
     callback = progress or (lambda _stage, _detail, _done, _total: None)
     if is_installed(
         model_id,
@@ -451,3 +469,117 @@ def download(
         raise RuntimeError("下载已结束，但模型完整性检查没有通过。")
     callback(MODEL_SPECS[model_id].name, "安装完成", 1, 1)
     return path
+
+
+def _is_managed_path(path: Path) -> bool:
+    """True only for installs this app owns (public FlyModels / project models / ModelScope cache)."""
+    try:
+        resolved = path.resolve()
+    except OSError:
+        return False
+    roots = (
+        PUBLIC_MODEL_ROOT.resolve(),
+        PROJECT_MODEL_ROOT.resolve(),
+        FUNASR_CACHE_ROOT.resolve(),
+    )
+    for root in roots:
+        try:
+            resolved.relative_to(root)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def remove(
+    model_id: str,
+    *,
+    qwen_explicit_path: str | os.PathLike[str] | None = None,
+    whisper_explicit_path: str | os.PathLike[str] | None = None,
+) -> int:
+    """Delete a managed model install. External (non-managed) directories are never removed.
+
+    Returns approximate bytes reclaimed. Shared FunASR punctuation is kept so the
+    other FunASR variant remains usable.
+    """
+    from app.runtime_profile import CANDIDATE, PROFILE_ENV
+
+    if os.environ.get(PROFILE_ENV, "").strip().casefold() == CANDIDATE:
+        raise RuntimeError("candidate 不允许删除模型。")
+    if model_id not in MODEL_SPECS:
+        raise KeyError(model_id)
+
+    size = installed_size(
+        model_id,
+        qwen_explicit_path=qwen_explicit_path,
+        whisper_explicit_path=whisper_explicit_path,
+    )
+    targets: list[Path] = []
+    if model_id == "funasr_standard":
+        targets.append(funasr_model_path(ASR_MODEL_STANDARD))
+    elif model_id == "funasr_contextual":
+        targets.append(funasr_model_path(ASR_MODEL_CONTEXTUAL))
+    elif model_id == "whisper":
+        # Only touch managed whisper roots; never delete an arbitrary external model_dir.
+        for candidate in (WHISPER_PUBLIC_DIR, WHISPER_PROJECT_DIR):
+            if candidate.is_dir():
+                targets.append(candidate)
+    elif model_id == "qwen":
+        for candidate in (QWEN_DOWNLOAD_DIR, QWEN_PROJECT_DIR):
+            if candidate.is_dir():
+                targets.append(candidate)
+    else:
+        raise KeyError(model_id)
+
+    for target in targets:
+        if not target.exists():
+            continue
+        if not _is_managed_path(target):
+            continue
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink(missing_ok=True)
+    return size
+
+
+def model_id_from_asr(asr: dict | None) -> str:
+    """Map asr config section to a MODEL_SPECS id."""
+    asr = asr if isinstance(asr, dict) else {}
+    engine = str(asr.get("engine", "funasr")).strip().lower()
+    if engine == "qwen":
+        return "qwen"
+    if engine == "whisper":
+        return "whisper"
+    variant = str(asr.get("model_variant", "standard")).strip().lower()
+    if variant in {"contextual", "hotword", "hotwords"}:
+        return "funasr_contextual"
+    return "funasr_standard"
+
+
+def apply_model_id_to_asr(asr: dict, model_id: str) -> dict:
+    """Write engine / model_variant for the given model id into an asr dict (in place)."""
+    if model_id == "qwen":
+        asr["engine"] = "qwen"
+    elif model_id == "whisper":
+        asr["engine"] = "whisper"
+    elif model_id == "funasr_contextual":
+        asr["engine"] = "funasr"
+        asr["model_variant"] = "contextual"
+    elif model_id == "funasr_standard":
+        asr["engine"] = "funasr"
+        asr["model_variant"] = "standard"
+    else:
+        raise KeyError(model_id)
+    return asr
+
+
+def engine_name_for_model_id(model_id: str) -> str:
+    """Engine key used by dictionary tables (funasr / whisper / qwen)."""
+    if model_id == "qwen":
+        return "qwen"
+    if model_id == "whisper":
+        return "whisper"
+    if model_id in {"funasr_standard", "funasr_contextual"}:
+        return "funasr"
+    raise KeyError(model_id)

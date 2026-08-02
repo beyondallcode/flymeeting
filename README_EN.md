@@ -2,11 +2,11 @@
 
 [中文](README.md)
 
-> Current release: Windows developer preview **v0.1 series** — get the newest build from [Releases](https://github.com/beyondallcode/flymeeting/releases/latest). Success means a stranger can install from scratch, download a model, and finish one real transcription session. A zero-config installer will follow. macOS is out of scope for this release.
+> Current release: Windows developer preview **v0.2.0 series** — get the newest build from [Releases](https://github.com/beyondallcode/flymeeting/releases/latest). Success means a stranger can install from scratch, download a model, and finish one real transcription session. Data locations and optionality: see **Data and security** below. macOS is out of scope for this release.
 
 Flymeeting is a Windows meeting transcription tool: capture system loopback or a microphone, run local ASR, type the result at the current caret, and control the session from a non-activating floating bar.
 
-The default engine is Qwen3-ASR. FunASR (standard / contextual) and Whisper can be downloaded from the CLI and selected via `config.json` (`asr.engine`, plus FunASR `model_variant`). v0.1 has **no** GUI model panel; all four models use the same CLI for download and status.
+The default engine is Qwen3-ASR. The main window **Recognition model** dropdown switches FunASR (standard / contextual), Whisper, and Qwen; **Model manager…** supports on-demand download, progress, and delete. The main window also has **Dictionary** and **Hotkeys** panels. CLI download and `--status` remain available.
 
 ## Features
 
@@ -15,7 +15,7 @@ The default engine is Qwen3-ASR. FunASR (standard / contextual) and Whisper can 
 - WASAPI loopback and microphone, switchable mid-session
 - WAV recording and Markdown transcripts are off by default; opt in before start
 - Private hotwords, per-engine replacements, optional phoneme correction
-- On-demand CLI download for four models; once installed, shared machine-wide (see below)
+- On-demand download for four models via UI or CLI; once installed, shared machine-wide (see below)
 
 ## Model selection
 
@@ -24,7 +24,7 @@ The default engine is Qwen3-ASR. FunASR (standard / contextual) and Whisper can 
 | FunASR fast/small | Smallest footprint, smooth on CPU; weaker hotword/replacement correction than contextual | ~230MB | Low-end PCs, everyday Chinese | `.venv\Scripts\python.exe -m app.download_models funasr_standard` | ModelScope user cache (`~\.cache\modelscope\...`); download once, machine-wide |
 | FunASR contextual | Stronger hotword/replacement correction; overall accuracy a bit above Whisper | ~900MB | Names and jargon with a custom dictionary | `.venv\Scripts\python.exe -m app.download_models funasr_contextual` | Same ModelScope user cache; download once, machine-wide |
 | Whisper multilingual | Broadest language coverage; pure Chinese accuracy below the others | ~3GB | Foreign / mixed-language content | `.venv\Scripts\python.exe -m app.download_models whisper` | Default project `models\whisper\` (or `asr.whisper.model_dir` / public dir); framework cache layout; download once, machine-wide |
-| Qwen3-ASR accuracy-first | Best Chinese and CN/EN mix accuracy when resources allow (author’s daily primary) | ~2GB | Highest Chinese accuracy; discrete GPU preferred | `.venv\Scripts\python.exe -m app.download_models qwen` | Machine-wide `C:\Users\Public\FlyModels\Qwen3-ASR\`; download once, machine-wide |
+| Qwen3-ASR accuracy-first | Best Chinese and CN/EN mix accuracy when resources allow (author’s daily primary) | ~2GB | Highest Chinese accuracy; discrete GPU preferred | `.venv\Scripts\python.exe -m app.download_models qwen` | Machine-wide `C:\Users\Public\FlyModels\qwen3-asr-1.7b\`; download once, machine-wide |
 
 Notes above come from months of author daily use; microphones and accents differ. Meeting capture and dictation share the same engines, so the ranking still applies.
 
@@ -34,7 +34,7 @@ Status only (no download):
 .\.venv\Scripts\python.exe -m app.download_models --status
 ```
 
-Switch engines by editing `config.json` (copied from `config.example.json`):
+**Preferred: switch in the main window.** Choosing a recognition model stops the current engine, loads the new one, and writes `config.json` (stop transcription first if a session is active). The dictionary panel follows to that engine’s tables; the phoneme table is engine-independent. You can still hand-edit `config.json` (copied from `config.example.json`):
 
 | Choice | `asr.engine` | Other |
 | --- | --- | --- |
@@ -43,14 +43,14 @@ Switch engines by editing `config.json` (copied from `config.example.json`):
 | FunASR standard | `"funasr"` | `"model_variant": "standard"` |
 | FunASR contextual | `"funasr"` | `"model_variant": "contextual"` |
 
-Restart Flymeeting after changing the engine. v0.1 has no main-window model manager UI; a graphical picker is planned later.
+Selecting an uninstalled model is blocked and opens **Model manager…** — **no silent background downloads**. External model directories are detached only, never deleted by the app.
 
 Released models use **pinned** versions—no silent chase of upstream “latest”. The Qwen downloader locks the CapsWriter-Offline **Q5_K** zip: **fixed URL, fixed size (1 951 570 656 bytes), and fixed SHA-256** (`QWEN_MODEL_URL` / `QWEN_MODEL_SIZE` / `QWEN_MODEL_SHA256` in `app/model_manager.py`). Failed checks delete corrupt temps and error out. FunASR uses the revision declared in `funasr_config`; Whisper uses the Hugging Face model id and revision locked in code.
 
 ## Relationship to Flyping
 
 1. **Standalone**: Flymeeting does not require Flyping to be installed.
-2. **Shared Qwen weights when both are installed (~2GB saved)**: both products use the same three Qwen3-ASR files (`qwen3_asr_encoder_frontend.onnx`, `qwen3_asr_encoder_backend.onnx`, `qwen3_asr_llm.gguf`). If Flyping already has them, set Flymeeting `config.json` `asr.qwen.model_dir` to that folder, or place the three files under `C:\Users\Public\FlyModels\Qwen3-ASR\` for Flymeeting’s default search. **Honest note**: current Flyping **does not** read the public `FlyModels` tree yet. Sharing is “Flymeeting reuses Flyping’s models” via `model_dir`; the reverse needs a future Flyping release.
+2. **Shared Qwen weights when both are installed (~2GB saved)**: the canonical shared folder is `C:\Users\Public\FlyModels\qwen3-asr-1.7b\`. For one compatibility cycle Flymeeting also recognizes the legacy `Qwen3-ASR\` folder read-only. Existing legacy weights stay in place: no copy, move, re-download, or automatic deletion. Use `asr.qwen.model_dir` when Flyping stores the same three files elsewhere.
 3. **Shared dictionary**: both products use the same JSON field layout (`hotwords`, `hotwords_whisper`, `hotwords_phoneme`, `replacements` / `replacements_whisper` / `replacements_qwen`, …). Point Flymeeting `dictionary.path` at the same file as Flyping to maintain one lexicon for both.
 
 ## Environment and hardware
@@ -120,7 +120,7 @@ From the project root, **after step 2** (the downloader needs packages inside `.
 About 1.9 GB from the [CapsWriter-Offline Models release](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models). The downloader verifies size and SHA-256, then **flattens** the three files into:
 
 ```text
-C:\Users\Public\FlyModels\Qwen3-ASR\
+C:\Users\Public\FlyModels\qwen3-asr-1.7b\
 ├── qwen3_asr_encoder_frontend.onnx
 ├── qwen3_asr_encoder_backend.onnx
 └── qwen3_asr_llm.gguf
@@ -128,17 +128,18 @@ C:\Users\Public\FlyModels\Qwen3-ASR\
 
 Interrupted downloads resume on the same command; failed verification removes corrupt temps.
 
-Manual install is possible from the release (asset names often include `q5_k`). Only these three filenames are accepted, **flat** under `Qwen3-ASR\` (no nested `Qwen3-ASR-1.7B\` folder). Project path `models\Qwen3-ASR\` also works.
+Manual install is possible from the release (asset names often include `q5_k`). Only these three filenames are accepted, **flat** under `qwen3-asr-1.7b\` (no nested `Qwen3-ASR-1.7B\` folder). Project path `models\qwen3-asr-1.7b\` also works; legacy `Qwen3-ASR\` is read-only compatibility.
 
 Lookup order:
 
 1. `config.json` `asr.qwen.model_dir` (skip if empty)
-2. `C:\Users\Public\FlyModels\Qwen3-ASR\`
-3. Project `models\Qwen3-ASR\`
+2. `C:\Users\Public\FlyModels\qwen3-asr-1.7b\`
+3. Project `models\qwen3-asr-1.7b\`
+4. Legacy `Qwen3-ASR\` compatibility (reuse only; never moved or deleted)
 
 Upstream Qwen raw weights are not a drop-in for these ONNX + GGUF files.
 
-Other engines: see **Model selection**; then set `asr.engine` and restart.
+Other engines: see **Model selection**; once downloaded, just pick it in the main window's **Recognition model** dropdown — no config edit, no restart.
 
 ### 4. Local config (`install.bat` already created it — usually nothing to do)
 
@@ -169,13 +170,24 @@ Follow the `_说明` / notes field inside the file. Default Qwen mainly uses `ho
 
 ### 6. Launch
 
-From the project root:
+**Source / development tree** (after `install.bat`, with `.venv` present), from the project root:
 
 ```powershell
 .\start_meeting.bat
 ```
 
-Launchers use only `.venv\Scripts\python.exe` (hidden launch uses `pythonw.exe`). If they report a missing virtual environment, run `install.bat` first. On failure check the console and `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log` (paste that path into File Explorer). If the status bar says model init failed, revisit step 3.
+| Entry | Role |
+| --- | --- |
+| `start_meeting_hidden.vbs` | **Daily default (no console)**: failures show a dialog and append `%LOCALAPPDATA%\Flymeeting-launcher.log` |
+| `start_meeting_diagnostic.bat` / `start_meeting.bat` | **Diagnostic entry**: black console with full errors; preferred for development and troubleshooting |
+
+Launchers use only `.venv\Scripts\python.exe` (hidden launch uses `pythonw.exe`) and **never** fall back to system Python. If they report a missing virtual environment, run `install.bat` first.
+
+- Console launch failed: read the full black window.
+- Hidden launch “double-click does nothing”: open `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log` (a development tree may use `%LOCALAPPDATA%\Flymeeting-dev\` — see **Data and security**). Paste the path into File Explorer.
+- Status bar “model init failed”: revisit step 3.
+
+> **Release packages** (slot installs without `install.bat`) use a versioned runtime (`RUNTIME_ID.txt` + `..\runtimes\...`), not the project `.venv`. Stable default data root is `%LOCALAPPDATA%\Flymeeting\`.
 
 ## Usage
 
@@ -189,7 +201,7 @@ Launchers use only `.venv\Scripts\python.exe` (hidden launch uses `pythonw.exe`)
 
 Floating bar:
 
-- Directory: open this session’s or default save folder under the data root (see **Runtime data directory** below)
+- Directory: open this session’s or default save folder under the data root (see **Data and security** below)
 - Microphone: sole source toggle; green highlight means mic is active (otherwise loopback)
 - Pause / resume transcription (recording continues if on)
 - Start / stop WAV only
@@ -217,7 +229,9 @@ Edit `hotkeys` in `config.json`:
 - `toggle_pause`: pause/resume transcription
 - `stop_all`: end session; empty string = do not register
 
-Syntax follows the `keyboard` package (e.g. `ctrl+alt+k`, `ctrl+shift+f10`). Restart after edits. If hotkeys never fire, try running elevated or pick an unused combo.
+**Preferred: the main window's Hotkeys button.** Fill in the fields and click **Apply now** — no restart. Duplicates among the four are rejected, and a failed registration (usually another app owns the combo) is reported on the spot. Hand-editing `config.json` still works but needs a restart.
+
+Syntax follows the `keyboard` package (e.g. `ctrl+alt+k`, `ctrl+shift+f10`). If hotkeys never fire, try running elevated or pick an unused combo.
 
 ## Syncing with voice apps
 
@@ -226,8 +240,8 @@ You can share one mute/unmute combo with Discord, Teams, Feishu, Zoom, etc.: set
 Example with `ctrl+alt+m`:
 
 1. In the voice app, set toggle mute/talk to `ctrl+alt+m`.
-2. In Flymeeting `config.json`, set `hotkeys.switch_source` to `"ctrl+alt+m"`.
-3. Restart Flymeeting; start on system loopback.
+2. In Flymeeting, click **Hotkeys**, set **Switch source** to `ctrl+alt+m`, and click **Apply now**.
+3. Start on system loopback.
 4. Press once: app unmutes and Flymeeting switches to mic.
 5. Press again: app mutes and Flymeeting returns to loopback.
 
@@ -245,22 +259,41 @@ Download [gyan.dev FFmpeg Windows essentials](https://www.gyan.dev/ffmpeg/builds
 
 Or put `ffmpeg.exe` on `PATH`. FFmpeg is not shipped; missing ffmpeg fails export with a clear path hint. Transcription and WAV still work without it.
 
-## Runtime data directory
+## Data and security
 
-Logs, WAV recordings, and Markdown transcripts are **not written into the git checkout**. They live under the user data directory:
+> Where data lives, what you can change, whether anything goes online, and whether logs store meeting text. Full network call sites: [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md).
+
+### Local-first
+
+- Capture, inference, text rules, and caret injection stay **on-device**. Meeting audio and recognized text are not sent to a cloud ASR service.
+- WAV recording and Markdown transcripts are **off by default**; they are written only if you opt in before start.
+- Private dictionaries, config, and logs are not uploaded automatically. Redact `install.log` or diagnostic logs before sharing them.
+
+### Locations and optionality
+
+Defaults below are for a **stable** everyday install. Source development trees and **candidate** builds use separate data roots so work never touches daily data (see **Runtime profiles**).
+
+| Data | Default location | Optional? | Notes |
+| --- | --- | --- | --- |
+| **ASR models** | `C:\Users\Public\FlyModels\` (shared with Flyping; download once) | **Yes**: `asr.qwen.model_dir` / `asr.whisper.model_dir` in `config.json` | **Lookup order**: ① config path → ② shared `FlyModels\<name>` → ③ app `models\<name>` (candidate skips ③). FunASR lands in the ModelScope user cache `~\.cache\modelscope\...`, not under `FlyModels` |
+| **Private dictionary** | `%USERPROFILE%\FlyVocab\dictionary_local.json` | **Yes**: `dictionary.path` or `FLYMEETING_DICTIONARY_PATH` | Same field layout as Flyping—can point both products at one file. Candidate / development profiles **force** `{data_root}\dictionary_local.json` (fail-closed; no shared vocab path) |
+| **Recordings (WAV)** | `{data_root}\records\YYYY-MM-DD\` | **Opt-in**: off by default; check “record on start” | Independent of the transcript switch |
+| **Transcripts (MD)** | Session files with WAV under `records\YYYY-MM-DD\`; fallback `{data_root}\transcripts\` | **Opt-in**: off by default | Independent of recording |
+| **Logs** | `{data_root}\logs\` (e.g. `flyping_meeting.log`) | Moves with `data_root`; fixed child name | Metadata only (see below) |
+| **Config `config.json`** | Stable: `%LOCALAPPDATA%\Flymeeting\config.json` | Bound to the profile data root; **never commit** | Source `install.bat` may also drop a template under the project root; **runtime uses the profile-bound data root** |
+| **Data root** | `%LOCALAPPDATA%\Flymeeting\` | **Yes**: `data_root` in config (`%VAR%` and `~` allowed) | Fixed children `logs` / `records` / `transcripts` (plus state/temp, …)—**not split across drives**; changing `data_root` moves the whole tree |
 
 ```text
-%LOCALAPPDATA%\Flymeeting\
-  logs\           # app logs (flyping_meeting.log, …)
-  records\        # WAV when “record on start” is checked (dated subfolders)
-  transcripts\    # fallback MD location when no session path is set (normal session MD sits with WAV under records\date\)
+%LOCALAPPDATA%\Flymeeting\          ← default data_root (stable)
+  config.json
+  logs\
+  records\YYYY-MM-DD\               ← opt-in WAV / session MD
+  transcripts\                      ← MD fallback when no session path
 ```
 
-Paste `%LOCALAPPDATA%\Flymeeting` into File Explorer to open it. **打开保存目录** / floating-bar **目录** open `records` (or the session day folder when a session is active).
+Paste `%LOCALAPPDATA%\Flymeeting` into File Explorer. Main-window “open save folder” / floating-bar directory control open `records` (or the session day folder).
 
-### Custom `data_root`
-
-Optional single field in `config.json` (supports `%VAR%` and `~`, same as `dictionary.path`):
+Custom root example:
 
 ```json
 {
@@ -268,20 +301,56 @@ Optional single field in `config.json` (supports `%VAR%` and `~`, same as `dicti
 }
 ```
 
-Empty or omitted → `%LOCALAPPDATA%\Flymeeting`. Fixed children: `logs`, `records`, `transcripts`. **Do not** point `data_root` at OneDrive, iCloud, or other cloud-synced folders—recordings and transcripts would upload.
+### Shared models with Flyping
+
+The three Qwen3-ASR files match Flyping and default to:
+
+```text
+C:\Users\Public\FlyModels\qwen3-asr-1.7b\
+  qwen3_asr_encoder_frontend.onnx
+  qwen3_asr_encoder_backend.onnx
+  qwen3_asr_llm.gguf
+```
+
+Download once, reuse from either product (~2GB saved). Or set `asr.qwen.model_dir` to an existing folder. **Note:** current Flyping may not yet auto-read the public `FlyModels` tree (see Flyping docs); the reliable direction is “Flymeeting reuses Flyping’s files”.
+
+### Model download sources (user-initiated only)
+
+| Engine | Source | Pinning |
+| --- | --- | --- |
+| **Qwen3-ASR** | GitHub [CapsWriter-Offline Models](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models) Q5_K zip | Fixed URL, size (1 951 570 656 bytes), SHA-256; failed checks delete temps |
+| **FunASR** (standard / contextual) | ModelScope (`funasr_config` revision, default `v2.0.5`) | CLI / model manager only; inference path does **not** auto `snapshot_download` |
+| **Whisper** | Hugging Face `XA9/Belle-faster-whisper-large-v3-zh-punct` (revision pinned in code) | Incomplete local files may allow online fill-in; fully cached runs offline |
+
+Selecting an uninstalled model is blocked and opens **Model manager…** — **no silent background downloads**.
+
+### Log redaction (since v0.1.3)
+
+Logs record lengths, rule names, device names, timings, path shapes—**not** transcript body or dictionary entries. Audio paths and some exception text are redacted; llama.cpp INFO/DEBUG is off by default. Redact before sharing; **do not** paste logs into public issues. `install.log` contains local paths and often your Windows username.
+
+### Cloud sync / OneDrive
+
+- **Do not** set `data_root` to OneDrive, iCloud, or other cloud-synced folders—recordings and transcripts would upload, and sync conflicts can corrupt files.
+- If creating data directories fails, the error message asks you to check write access and warns against cloud-synced roots.
+- `install.bat` warns if the project path appears under OneDrive (sync can break installs).
+
+### Runtime profiles
+
+| Profile | How entered | Default data root | Default dictionary |
+| --- | --- | --- | --- |
+| **stable** | Release tree without `.git` / dev markers | `%LOCALAPPDATA%\Flymeeting` | `~\FlyVocab\dictionary_local.json` |
+| **development** | `.git`, `.flymeeting-development`, or (launcher) `install.bat` | `%LOCALAPPDATA%\Flymeeting-dev` | `{data_root}\dictionary_local.json` (not shared vocab) |
+| **candidate** | `.flymeeting-candidate` present | `%LOCALAPPDATA%\Flymeeting-candidate` | Forced under candidate data root |
+
+Development and candidate **refuse** paths outside their bound roots (fail-closed).
 
 ### Manual migration from older builds
 
 If you ran v0.1.0 with data under the project tree (`logs\`, `records\`, `transcripts\`), this release **does not auto-migrate**. Move keepers into the matching subfolders under the new root, then delete the in-repo folders. `.gitignore` still lists those three paths as a safety net.
 
-## Privacy and local data
+### Network behavior (summary)
 
-- Capture, inference, text rules, and injection stay on-device
-- Recordings and transcripts are written only when the corresponding option is checked (`{data_root}\records\YYYY-MM-DD\`)
-- Logs go to `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log` (or `{data_root}\logs\`): lengths, rule names, paths, device names, timings—**not** transcript body text or dictionary entries; still review before pasting into Issues
-- `config.json` stays in the project directory (gitignored); dictionaries may live at a user-level path
-- Private dictionaries are never uploaded; logs record dictionary path and entry counts only
-- **Network behavior (summary):** The app only reaches the network when you install dependencies (`pip`), when you deliberately download a chosen model via the CLI (Qwen from a size- and SHA-pinned GitHub zip, FunASR via ModelScope, Whisper via Hugging Face), or when Whisper is selected and local model files are incomplete (online fill-in may run). With models already on disk, **transcription inference stays offline** for the default Qwen3-ASR path and the other engines’ normal local-load path. Day-to-day meeting transcription does not upload audio or recognized text. Full call-site list, weight-format notes, and optional firewall steps: [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md) (English), [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md) (Chinese)
+The app reaches the network only for dependency install (`pip`), deliberate model download (sources above), or Whisper with incomplete local files. With models ready, **default Qwen3-ASR inference stays offline**. Day-to-day meetings do not upload audio or recognized text. Full call-site list, weight formats, optional firewall: [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md) / [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md).
 
 ## Acknowledgements
 

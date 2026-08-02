@@ -99,7 +99,8 @@ class FunASRServer:
             if self.punc_model is not None:
                 logger.debug("释放标点模型")
                 self.punc_model = None
-            
+
+            self.initialized = False
             # 执行最后一次内存清理（包括 gc.collect 强制回收）
             self._cleanup_memory()
             
@@ -655,7 +656,9 @@ def main():
     from pathlib import Path as _Path
 
     project_root = _Path(__file__).resolve().parent.parent
-    config_path = project_root / "config.json"
+    from app.runtime_profile import bind_runtime_profile
+
+    config_path = bind_runtime_profile(project_root).config
     try:
         cfg = load_config(str(config_path)) if config_path.is_file() else {}
     except Exception:  # noqa: BLE001

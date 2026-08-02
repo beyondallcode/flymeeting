@@ -46,7 +46,18 @@ except Exception:  # noqa: BLE001
 
 APP_DIR = Path(__file__).resolve().parent
 TOOLS_DIR = APP_DIR / "tools"
-APP_CONFIG_PATH = APP_DIR / "config.json"
+from app.runtime_profile import (
+    bind_runtime_profile,
+    ensure_profile_bootstrap,
+    validate_release_runtime,
+    validate_profile_schema,
+)
+
+RUNTIME_LAYOUT = bind_runtime_profile(APP_DIR)
+APP_CONFIG_PATH = RUNTIME_LAYOUT.config
+validate_release_runtime(RUNTIME_LAYOUT)
+ensure_profile_bootstrap(RUNTIME_LAYOUT, APP_DIR / "config.example.json")
+validate_profile_schema(RUNTIME_LAYOUT, require_present=True)
 FFMPEG_PATH = TOOLS_DIR / "ffmpeg.exe"
 
 # Runtime data dirs (logs / records / transcripts) live under data_root, default
@@ -100,6 +111,21 @@ DEFAULT_APP_CONFIG = {
 try:
     from app.config import load_config
     from app.funasr_server import FunASRServer
+    from app.gui_dialogs import (
+        HOTKEY_FIELDS,
+        MODEL_LABEL_ORDER,
+        MODEL_LABELS,
+        MODEL_VALUES,
+        DictionaryEditor,
+        HotkeySettings,
+        ModelManagerDialog,
+    )
+    from app.model_manager import (
+        apply_model_id_to_asr,
+        engine_name_for_model_id,
+        is_installed,
+        model_id_from_asr,
+    )
     from app.output import type_text
     from app.resource_paths import (
         dictionary_path_candidates,
@@ -152,6 +178,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("flyping_meeting")
 logger.info("运行数据目录 data_root=%s", DATA_ROOT)
+logger.info("运行 profile=%s", RUNTIME_LAYOUT.profile)
 
 
 def validate_runtime_dependencies(config: dict) -> None:
@@ -217,6 +244,66 @@ def load_app_config() -> dict:
         except Exception as exc:  # noqa: BLE001
             logger.warning("写入默认 config.json 失败: %s", exc)
     return config
+
+
+def _read_config_payload() -> dict:
+    """Read config.json as a dict; empty/missing → defaults shell (no dictionary content)."""
+    if APP_CONFIG_PATH.is_file():
+        try:
+            payload = json.loads(APP_CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(payload, dict):
+                return payload
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"无法读取 config.json：{exc}") from exc
+    return json.loads(json.dumps(DEFAULT_APP_CONFIG))
+
+
+def save_hotkeys_to_config(hotkeys: dict) -> None:
+    """Merge hotkey values into config.json without dropping other sections."""
+    payload = _read_config_payload()
+    section = payload.setdefault("hotkeys", {})
+    if not isinstance(section, dict):
+        section = {}
+        payload["hotkeys"] = section
+    for key in ("switch_source", "discord_sync", "toggle_pause", "stop_all"):
+        if key in hotkeys:
+            section[key] = str(hotkeys.get(key) or "")
+    APP_CONFIG_PATH.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def save_asr_selection_to_config(model_id: str, *, qwen_model_dir: Optional[str] = None) -> None:
+    """Persist asr.engine / model_variant (and optional qwen path) without touching dictionary."""
+    payload = _read_config_payload()
+    asr = payload.setdefault("asr", {})
+    if not isinstance(asr, dict):
+        asr = {}
+        payload["asr"] = asr
+    apply_model_id_to_asr(asr, model_id)
+    if qwen_model_dir is not None:
+        qwen = asr.setdefault("qwen", {})
+        if not isinstance(qwen, dict):
+            qwen = {}
+            asr["qwen"] = qwen
+        qwen["model_dir"] = str(qwen_model_dir)
+    APP_CONFIG_PATH.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def create_asr_server(asr_cfg: dict):
+    """Construct the engine object on the main thread (FunASR registers signal handlers)."""
+    engine = str(asr_cfg.get("engine", "funasr")).strip().lower()
+    if engine == "whisper":
+        from app.whisper_server import WhisperServer
+
+        return WhisperServer(whisper_config=asr_cfg.get("whisper"))
+    if engine == "qwen":
+        from app.qwen_server import QwenServer
+
+        return QwenServer(qwen_config=asr_cfg.get("qwen"))
+    return FunASRServer(asr_model_variant=asr_cfg.get("model_variant"))
 
 
 # 会议转写语气词过滤
@@ -1081,8 +1168,11 @@ class FlymeetingApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("Flymeeting")
-        self.geometry("880x180")
-        self.minsize(760, 180)
+        self.geometry("920x260")
+        self.minsize(800, 240)
+        self._dictionary_window: Optional[tk.Toplevel] = None
+        self._hotkey_window: Optional[tk.Toplevel] = None
+        self._model_manager_window: Optional[tk.Toplevel] = None
 
         self.config_data = load_config(str(APP_CONFIG_PATH))
         validate_runtime_dependencies(self.config_data)
@@ -1103,27 +1193,23 @@ class FlymeetingApp(tk.Tk):
         # 按 config 的 asr.engine 选择本仓库内的转写后端
         # 服务器构造必须在主线程（FunASR 内部注册 signal 处理器），耗时的模型加载放后台线程
         asr_cfg = self.config_data.get("asr") or {}
-        engine = str(asr_cfg.get("engine", "funasr")).strip().lower()
+        self.current_model_id = model_id_from_asr(asr_cfg)
         self.engine_label = engine_display_name(asr_cfg)
-        if engine == "whisper":
-            from app.whisper_server import WhisperServer
-
-            self.server = WhisperServer(whisper_config=asr_cfg.get("whisper"))
-        elif engine == "qwen":
-            from app.qwen_server import QwenServer
-
-            self.server = QwenServer(qwen_config=asr_cfg.get("qwen"))
-        else:
-            self.server = FunASRServer(asr_model_variant=asr_cfg.get("model_variant"))
-        logger.info("识别引擎: %s", engine)
+        self.server = create_asr_server(asr_cfg if isinstance(asr_cfg, dict) else {})
+        logger.info("识别引擎: %s (%s)", self.current_model_id, self.engine_label)
         self.transcriber: Optional[Transcriber] = None
         self.active = False
         self.paused = False
+        self._model_ready = False
+        self._engine_switching = False
         self.current_source = SOURCE_SYSTEM
         self._monitor_thread: Optional[threading.Thread] = None
         self.session_day_dir: Optional[Path] = None
         self.session_wavs: list[Path] = []
         self._registered_hotkeys: list = []
+        self._last_model_selection = MODEL_LABELS.get(
+            self.current_model_id, MODEL_LABELS["funasr_standard"]
+        )
 
         self.system_devices: list[CaptureDevice] = []
         self.mic_devices: list[CaptureDevice] = []
@@ -1141,7 +1227,7 @@ class FlymeetingApp(tk.Tk):
         self.refresh_devices()
         self._register_hotkeys()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
-        threading.Thread(target=self._init_model, daemon=True).start()
+        threading.Thread(target=self._init_model, daemon=True, name="InitModel").start()
 
     def _build_ui(self) -> None:
         root = ttk.Frame(self, padding=12)
@@ -1157,8 +1243,26 @@ class FlymeetingApp(tk.Tk):
         self.mic_combo.grid(row=0, column=3, sticky="ew", padx=(0, 10))
         ttk.Button(root, text="刷新", command=self.refresh_devices, width=6).grid(row=0, column=4)
 
+        model_row = ttk.Frame(root)
+        model_row.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(10, 0))
+        model_row.columnconfigure(1, weight=1)
+        ttk.Label(model_row, text="识别模型").grid(row=0, column=0, sticky="w", padx=(0, 6))
+        self.model_variant_var = tk.StringVar(value=self._last_model_selection)
+        self.model_combo = ttk.Combobox(
+            model_row,
+            textvariable=self.model_variant_var,
+            values=[MODEL_LABELS[key] for key in MODEL_LABEL_ORDER],
+            state="readonly",
+            width=42,
+        )
+        self.model_combo.grid(row=0, column=1, sticky="ew", padx=(0, 10))
+        self.model_combo.bind("<<ComboboxSelected>>", self._on_model_changed)
+        ttk.Button(model_row, text="模型管理…", command=self.open_model_manager).grid(
+            row=0, column=2, sticky="e"
+        )
+
         bar = ttk.Frame(root)
-        bar.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(12, 0))
+        bar.grid(row=2, column=0, columnspan=5, sticky="ew", pady=(12, 0))
         self.start_btn = ttk.Button(bar, text="开始转写", command=self.toggle_active, state=tk.DISABLED)
         self.start_btn.pack(side=tk.LEFT, padx=(0, 8))
         self.record_var = tk.BooleanVar(value=False)
@@ -1170,60 +1274,96 @@ class FlymeetingApp(tk.Tk):
         self.mp3_btn = ttk.Button(bar, text="导出MP3", command=self.export_mp3, state=tk.DISABLED)
         self.mp3_btn.pack(side=tk.LEFT, padx=(0, 8))
         ttk.Button(bar, text="打开保存目录", command=self.open_records_dir).pack(side=tk.LEFT, padx=(0, 8))
-        ttk.Button(bar, text="词库", command=self.open_dictionary).pack(side=tk.LEFT)
+        # 按钮名跟着面板走：面板里既能切模型也能编词库，只写「词库」会让用户
+        # 不知道模型下拉在哪
+        ttk.Button(bar, text="模型 · 词库", command=self.open_dictionary).pack(
+            side=tk.LEFT, padx=(0, 8)
+        )
+        ttk.Button(bar, text="快捷键", command=self.open_hotkey_settings).pack(side=tk.LEFT)
         self.source_var = tk.StringVar(value="音源: 内录")
         ttk.Label(bar, textvariable=self.source_var).pack(side=tk.RIGHT)
 
         self.status_var = tk.StringVar(value="正在加载识别模型…")
         status = ttk.Label(root, textvariable=self.status_var, anchor="w")
-        status.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(12, 0))
+        status.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(12, 0))
         self.engine_status_label = ttk.Label(
             root,
             text=f"当前引擎：{self.engine_label}",
             foreground="#666666",
         )
-        self.engine_status_label.grid(row=2, column=4, sticky="e", pady=(12, 0))
+        self.engine_status_label.grid(row=3, column=4, sticky="e", pady=(12, 0))
 
+        self.hint_var = tk.StringVar()
+        self._refresh_hotkey_hint()
+        hint = ttk.Label(
+            root,
+            textvariable=self.hint_var,
+            foreground="#666666",
+            justify="left",
+        )
+        hint.grid(row=4, column=0, columnspan=5, sticky="ew", pady=(6, 0))
+
+    def _refresh_hotkey_hint(self) -> None:
         hk = self.app_config.get("hotkeys", {})
         sw = hk.get("switch_source", "")
         ds = hk.get("discord_sync", "")
         pa = hk.get("toggle_pause", "")
-        hint = ttk.Label(
-            root,
-            text="模型就绪后右下角出现常驻悬浮条（不抢焦点，可拖动），点绿色 [开始] 或点空白处即可开始。\n"
+        st = hk.get("stop_all", "")
+        stop_part = f" / {st} 全停" if st else ""
+        self.hint_var.set(
+            "模型就绪后右下角出现常驻悬浮条（不抢焦点，可拖动），点绿色 [开始] 或点空白处即可开始。\n"
             f"热键: {sw or '无'} 切音源 / {ds or '无'} Discord 前台时联动切 / {pa or '无'} 停·续转写"
-            f"（config.json 可改）。勾选 WAV 或 MD 后，按场次存到数据目录 records\\日期\\ 下"
-            f"（默认 %LOCALAPPDATA%\\Flymeeting）。",
-            foreground="#666666",
-            justify="left",
+            f"{stop_part}（点「快捷键」可改，立即生效）。"
+            "勾选 WAV 或 MD 后，按场次存到数据目录 records\\日期\\ 下"
+            "（默认 %LOCALAPPDATA%\\Flymeeting）。"
         )
-        hint.grid(row=3, column=0, columnspan=5, sticky="ew", pady=(6, 0))
 
     # ---------- 热键 ----------
 
-    def _register_hotkeys(self) -> None:
+    def _register_hotkeys(self, *, report_to_user: bool = False) -> list[str]:
+        """Register hotkeys from app_config. Returns human-readable failure lines."""
+        failures: list[str] = []
         if keyboard is None:
-            logger.warning("keyboard 模块不可用，热键未注册")
-            return
+            msg = "keyboard 模块不可用，热键未注册"
+            logger.warning(msg)
+            failures.append(msg)
+            if report_to_user:
+                messagebox.showwarning("快捷键", msg)
+            return failures
         hotkeys_cfg = self.app_config.get("hotkeys", {})
+        # 失败提示会直接进 messagebox，所以用界面上的中文标签而不是内部字段名
+        labels = {key: label for key, label, _help in HOTKEY_FIELDS}
         bindings = [
-            (hotkeys_cfg.get("switch_source", ""), self._hotkey_switch_source),
-            (hotkeys_cfg.get("discord_sync", ""), self._hotkey_discord_sync),
-            (hotkeys_cfg.get("toggle_pause", ""), self._hotkey_toggle_pause),
-            (hotkeys_cfg.get("stop_all", ""), self._hotkey_stop_all),
+            (labels["switch_source"], hotkeys_cfg.get("switch_source", ""), self._hotkey_switch_source),
+            (labels["discord_sync"], hotkeys_cfg.get("discord_sync", ""), self._hotkey_discord_sync),
+            (labels["toggle_pause"], hotkeys_cfg.get("toggle_pause", ""), self._hotkey_toggle_pause),
+            (labels["stop_all"], hotkeys_cfg.get("stop_all", ""), self._hotkey_stop_all),
         ]
-        seen: set[str] = set()
-        for combo, callback in bindings:
+        seen: dict[str, str] = {}
+        for name, combo, callback in bindings:
             combo = str(combo or "").strip().lower()
-            if not combo or combo in seen:
+            if not combo:
                 continue
-            seen.add(combo)
+            if combo in seen:
+                failures.append(f"{name} 与 {seen[combo]} 重复（{combo}），已跳过后者")
+                logger.warning("热键重复，跳过 %s=%s（已占用：%s）", name, combo, seen[combo])
+                continue
             try:
                 handle = keyboard.add_hotkey(combo, callback, suppress=False)
                 self._registered_hotkeys.append(handle)
-                logger.info("热键已注册: %s", combo)
+                seen[combo] = name
+                logger.info("热键已注册: %s=%s", name, combo)
             except Exception as exc:  # noqa: BLE001
-                logger.error("注册热键 %s 失败: %s", combo, exc)
+                failures.append(f"{name}（{combo}）注册失败：{exc}")
+                logger.error("注册热键 %s=%s 失败: %s", name, combo, exc)
+        if report_to_user and failures:
+            messagebox.showwarning(
+                "部分快捷键未生效",
+                "以下快捷键未能注册（可能与其它软件冲突，或写法不被支持）：\n\n"
+                + "\n".join(failures)
+                + "\n\n可换一组组合键后重试。",
+            )
+        return failures
 
     def _cleanup_hotkeys(self) -> None:
         if keyboard is None:
@@ -1259,6 +1399,81 @@ class FlymeetingApp(tk.Tk):
 
     # ---------- 模型 ----------
 
+    def _explicit_model_paths(self) -> tuple[Optional[str], Optional[str]]:
+        asr = self.config_data.get("asr") or {}
+        qwen = asr.get("qwen") if isinstance(asr.get("qwen"), dict) else {}
+        whisper = asr.get("whisper") if isinstance(asr.get("whisper"), dict) else {}
+        qwen_path = str(qwen.get("model_dir") or "").strip() or None
+        whisper_path = str(whisper.get("model_dir") or "").strip() or None
+        return qwen_path, whisper_path
+
+    def _model_is_installed(self, model_id: str) -> bool:
+        qwen_path, whisper_path = self._explicit_model_paths()
+        return is_installed(
+            model_id,
+            qwen_explicit_path=qwen_path,
+            whisper_explicit_path=whisper_path,
+        )
+
+    def _selected_model_id(self) -> str:
+        return MODEL_VALUES.get(
+            self.model_variant_var.get(),
+            self.current_model_id or "funasr_standard",
+        )
+
+    def _set_model_combo(self, model_id: str) -> None:
+        label = MODEL_LABELS.get(model_id, MODEL_LABELS["funasr_standard"])
+        self.model_variant_var.set(label)
+        self._last_model_selection = label
+
+    def _sync_engine_status_label(self) -> None:
+        asr = self.config_data.get("asr") or {}
+        self.engine_label = engine_display_name(asr if isinstance(asr, dict) else {})
+        self.engine_status_label.configure(text=f"当前引擎：{self.engine_label}")
+
+    def _notify_dictionary_engine(self) -> None:
+        window = self._dictionary_window
+        if window is None or not window.winfo_exists():
+            return
+        engine = engine_name_for_model_id(self.current_model_id)
+        apply = getattr(window, "apply_engine", None)
+        if callable(apply):
+            apply(engine)
+        # 词库面板自己也有一个模型下拉，两边显示必须一致——包括切换被拦下后
+        # 主窗口把选择弹回原值的情况，否则那边会停在一个并未生效的模型上。
+        sync = getattr(window, "sync_model_label", None)
+        if callable(sync):
+            sync(self.model_variant_var.get())
+
+    def _on_dictionary_model_change(self, label: str) -> None:
+        """词库面板的模型下拉转交过来的切换请求。
+
+        直接复用主窗口那条路径：设值后调 _on_model_changed，拦截规则（转写中、
+        正在切换、未安装）与失败回退全都只有一份实现。
+        """
+        self.model_variant_var.set(label)
+        self._on_model_changed()
+        # 无论切成功还是被拦回，都把词库面板的下拉同步到主窗口的最终值。
+        window = self._dictionary_window
+        if window is not None and window.winfo_exists():
+            sync = getattr(window, "sync_model_label", None)
+            if callable(sync):
+                sync(self.model_variant_var.get())
+
+    def _release_server(self) -> None:
+        if self.transcriber is not None:
+            try:
+                self.transcriber.stop()
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("停止转写线程时出错: %s", exc)
+            self.transcriber = None
+        server = getattr(self, "server", None)
+        if server is not None and hasattr(server, "cleanup"):
+            try:
+                server.cleanup()
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("释放引擎资源时出错: %s", exc)
+
     def _init_model(self) -> None:
         try:
             init_result = self.server.initialize()
@@ -1272,12 +1487,250 @@ class FlymeetingApp(tk.Tk):
             self.after(0, self._on_model_ready)
         except Exception as exc:  # noqa: BLE001
             logger.error("模型初始化失败: %s", exc, exc_info=True)
-            self.after(0, lambda: self._set_status(f"模型初始化失败: {exc}"))
+            self.after(0, lambda: self._on_model_failed(str(exc)))
 
     def _on_model_ready(self) -> None:
+        self._model_ready = True
+        self._engine_switching = False
         self.start_btn.configure(state=tk.NORMAL)
+        self.model_combo.configure(state="readonly")
+        self._sync_engine_status_label()
         self.bar.show()
         self._set_status("就绪。选择设备后点“开始转写”。")
+
+    def _on_model_failed(self, error: str) -> None:
+        self._model_ready = False
+        self._engine_switching = False
+        self.start_btn.configure(state=tk.DISABLED)
+        self.model_combo.configure(state="readonly")
+        self._set_status(f"模型初始化失败: {error}")
+
+    def _on_model_changed(self, _event=None) -> None:
+        """Handle combobox selection: install gate + hot engine switch."""
+        from app.model_manager import MODEL_SPECS
+
+        selection = self.model_variant_var.get()
+        model_id = MODEL_VALUES.get(selection)
+        if not model_id:
+            return
+        if model_id == self.current_model_id and self._model_ready:
+            self._last_model_selection = selection
+            return
+        if self.active:
+            messagebox.showwarning(
+                "请先停止转写",
+                "转写进行中不能切换识别模型。请先点「停止转写」或热键全停，再切换。",
+            )
+            self.model_variant_var.set(self._last_model_selection)
+            return
+        if self._engine_switching:
+            messagebox.showinfo("正在切换", "上一次模型切换尚未完成，请稍候。")
+            self.model_variant_var.set(self._last_model_selection)
+            return
+        if not self._model_is_installed(model_id):
+            spec = MODEL_SPECS[model_id]
+            want = messagebox.askyesno(
+                "模型尚未安装",
+                f"{spec.name} 尚未安装。\n\n"
+                f"最大优势：{spec.advantage}\n预计下载：{spec.download_size}\n\n"
+                "本程序不会在后台偷偷下载。现在只下载这个模型吗？",
+            )
+            self.model_variant_var.set(self._last_model_selection)
+            if want:
+                self.open_model_manager(download_model_id=model_id)
+            return
+        self._begin_engine_switch(model_id)
+
+    def _begin_engine_switch(self, model_id: str) -> None:
+        """Stop old engine, write config, construct new server, re-init in background.
+
+        Failure policy: restore previous engine (and rewrite config). Rationale —
+        the user already had a working setup; leaving them with a dead engine and
+        a sticky config is worse than one extra load of the known-good model.
+        """
+        previous_id = self.current_model_id
+        previous_asr = json.loads(json.dumps(self.config_data.get("asr") or {}))
+        was_ready = self._model_ready
+        self._engine_switching = True
+        self._model_ready = False
+        self.start_btn.configure(state=tk.DISABLED)
+        self.model_combo.configure(state=tk.DISABLED)
+        label = MODEL_LABELS.get(model_id, model_id)
+        self._set_status(f"正在切换到 {label}…（释放旧引擎并加载新模型）")
+
+        try:
+            save_asr_selection_to_config(model_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("写入 asr 配置失败: %s", exc)
+            self._engine_switching = False
+            self.model_combo.configure(state="readonly")
+            self.model_variant_var.set(self._last_model_selection)
+            if was_ready:
+                self._model_ready = True
+                self.start_btn.configure(state=tk.NORMAL)
+            messagebox.showerror("切换失败", f"无法写入 config.json：\n{exc}")
+            return
+
+        asr = self.config_data.setdefault("asr", {})
+        if not isinstance(asr, dict):
+            asr = {}
+            self.config_data["asr"] = asr
+        apply_model_id_to_asr(asr, model_id)
+        self.current_model_id = model_id
+        self._last_model_selection = MODEL_LABELS.get(model_id, model_id)
+        self._notify_dictionary_engine()
+        self._sync_engine_status_label()
+
+        # Validate deps for the *new* engine before tearing down the old one.
+        try:
+            validate_runtime_dependencies(self.config_data)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("新引擎依赖检查失败: %s", exc)
+            self._restore_engine_after_failure(previous_id, previous_asr, str(exc))
+            return
+
+        self._release_server()
+        try:
+            self.server = create_asr_server(asr)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("构造新引擎失败: %s", exc)
+            self._restore_engine_after_failure(previous_id, previous_asr, str(exc))
+            return
+
+        logger.info("切换识别引擎 → %s", model_id)
+        threading.Thread(
+            target=self._init_model_after_switch,
+            args=(previous_id, previous_asr),
+            daemon=True,
+            name=f"SwitchModel-{model_id}",
+        ).start()
+
+    def _init_model_after_switch(self, previous_id: str, previous_asr: dict) -> None:
+        try:
+            init_result = self.server.initialize()
+            if not init_result or not init_result.get("success"):
+                raise RuntimeError((init_result or {}).get("error") or str(init_result))
+            self.transcriber = Transcriber(
+                self.config_data, self.server, self._on_transcriber_status, app_config=self.app_config
+            )
+            self.transcriber.start()
+            self.after(0, self._on_model_ready)
+            self.after(
+                0,
+                lambda: self._set_status(
+                    f"已切换到 {MODEL_LABELS.get(self.current_model_id, self.current_model_id)}。就绪。"
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.error("切换后初始化失败: %s", exc, exc_info=True)
+            self.after(
+                0,
+                lambda err=str(exc): self._restore_engine_after_failure(
+                    previous_id, previous_asr, err
+                ),
+            )
+
+    def _restore_engine_after_failure(
+        self, previous_id: str, previous_asr: dict, error: str
+    ) -> None:
+        """Reload the previous engine; if that also fails, leave start disabled."""
+        self._set_status(f"切换失败，正在回退到原引擎…（{error}）")
+        self._release_server()
+        self.config_data["asr"] = json.loads(json.dumps(previous_asr))
+        self.current_model_id = previous_id
+        self._set_model_combo(previous_id)
+        self._notify_dictionary_engine()
+        self._sync_engine_status_label()
+        try:
+            save_asr_selection_to_config(previous_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("回写原 asr 配置失败: %s", exc)
+        try:
+            self.server = create_asr_server(self.config_data.get("asr") or {})
+        except Exception as exc:  # noqa: BLE001
+            self._on_model_failed(f"切换失败且无法回退：{error}；回退构造失败：{exc}")
+            messagebox.showerror(
+                "切换失败",
+                f"新模型加载失败：\n{error}\n\n回退原引擎也失败：\n{exc}\n\n"
+                "请检查依赖与模型文件后重启程序。",
+            )
+            return
+
+        def worker() -> None:
+            try:
+                init_result = self.server.initialize()
+                if not init_result or not init_result.get("success"):
+                    raise RuntimeError((init_result or {}).get("error") or str(init_result))
+                self.transcriber = Transcriber(
+                    self.config_data,
+                    self.server,
+                    self._on_transcriber_status,
+                    app_config=self.app_config,
+                )
+                self.transcriber.start()
+
+                def ok() -> None:
+                    self._on_model_ready()
+                    self._set_status(
+                        f"切换失败已回退。新模型错误：{error}。当前仍为 "
+                        f"{MODEL_LABELS.get(previous_id, previous_id)}。"
+                    )
+                    messagebox.showerror(
+                        "切换失败（已回退）",
+                        f"新模型加载失败：\n{error}\n\n已恢复为原来的识别模型。",
+                    )
+
+                self.after(0, ok)
+            except Exception as restore_exc:  # noqa: BLE001
+                logger.error("回退引擎初始化失败: %s", restore_exc, exc_info=True)
+
+                def fail() -> None:
+                    self._on_model_failed(
+                        f"切换失败：{error}；回退也失败：{restore_exc}"
+                    )
+                    messagebox.showerror(
+                        "切换失败",
+                        f"新模型加载失败：\n{error}\n\n回退原引擎也失败：\n{restore_exc}\n\n"
+                        "请检查依赖与模型文件后重启程序。",
+                    )
+
+                self.after(0, fail)
+
+        threading.Thread(target=worker, daemon=True, name="RestoreModel").start()
+
+    def open_model_manager(self, download_model_id: Optional[str] = None) -> None:
+        if self._model_manager_window is not None and self._model_manager_window.winfo_exists():
+            self._model_manager_window.lift()
+            self._model_manager_window.focus_set()
+            if download_model_id and hasattr(self._model_manager_window, "_download_model"):
+                self._model_manager_window._download_model(download_model_id)
+            return
+        qwen_path, whisper_path = self._explicit_model_paths()
+
+        def on_qwen_installed(path: Path) -> None:
+            asr = self.config_data.setdefault("asr", {})
+            if not isinstance(asr, dict):
+                asr = {}
+                self.config_data["asr"] = asr
+            qwen = asr.setdefault("qwen", {})
+            if not isinstance(qwen, dict):
+                qwen = {}
+                asr["qwen"] = qwen
+            qwen["model_dir"] = str(path)
+            try:
+                save_asr_selection_to_config(self.current_model_id, qwen_model_dir=str(path))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("写入 qwen.model_dir 失败: %s", exc)
+
+        self._model_manager_window = ModelManagerDialog(
+            self,
+            qwen_explicit_path=qwen_path,
+            whisper_explicit_path=whisper_path,
+            current_model_id=lambda: self.current_model_id,
+            is_busy=lambda: self.active or self._engine_switching,
+            on_qwen_installed=on_qwen_installed,
+            download_model_id=download_model_id,
+        )
 
     # ---------- 设备 ----------
 
@@ -1312,6 +1765,20 @@ class FlymeetingApp(tk.Tk):
             self._start()
 
     def _start(self) -> None:
+        if self._engine_switching or not self._model_ready:
+            messagebox.showwarning("模型未就绪", "识别模型仍在加载或切换中，请稍候。")
+            return
+        if not self._model_is_installed(self.current_model_id):
+            from app.model_manager import MODEL_SPECS
+
+            spec = MODEL_SPECS[self.current_model_id]
+            messagebox.showinfo(
+                "请先安装模型",
+                f"{spec.name} 尚未完整安装。本程序不会在后台偷偷下载其它模型。\n\n"
+                "请在「模型管理…」中完成这个模型的下载后再开始转写。",
+            )
+            self.open_model_manager(download_model_id=self.current_model_id)
+            return
         device = self._selected_device(self.current_source)
         if device is None:
             messagebox.showwarning("缺少设备", "没有可用的音源设备。")
@@ -1601,22 +2068,97 @@ class FlymeetingApp(tk.Tk):
             return
         os.startfile(str(target))
 
-    def open_dictionary(self) -> None:
+    def _resolve_vocab_path(self) -> Path:
+        """Return the private dictionary path; create a template file if missing."""
         dictionary_cfg = self.config_data.get("dictionary") or {}
         target = resolve_dictionary_path(dictionary_cfg.get("path"), APP_DIR)
-        created = False
-        try:
-            if target is None:
+        if target is None:
+            configured = str(dictionary_cfg.get("path") or "").strip()
+            if configured:
+                target = Path(os.path.expandvars(os.path.expanduser(configured)))
+            else:
                 target = dictionary_path_candidates(None, APP_DIR)[0]
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(APP_DIR / "dictionary_local.example.json", target)
-                created = True
-            os.startfile(str(target))
-        except OSError as exc:
-            messagebox.showerror("打开词库失败", f"无法创建或打开词库文件:\n{exc}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            example = APP_DIR / "dictionary_local.example.json"
+            if example.is_file() and not target.is_file():
+                shutil.copy2(example, target)
+        return target
+
+    def open_dictionary(self) -> None:
+        """Open in-app dictionary editor (no longer dumps raw JSON for the user)."""
+        if self._dictionary_window is not None and self._dictionary_window.winfo_exists():
+            self._dictionary_window.lift()
+            self._dictionary_window.focus_set()
             return
-        prefix = "已创建词库模板" if created else "词库"
-        self._set_status(f"{prefix}：{target}。保存后下一场转写生效。")
+        try:
+            target = self._resolve_vocab_path()
+        except OSError as exc:
+            messagebox.showerror("打开词库失败", f"无法定位或创建词库文件:\n{exc}")
+            return
+        self._dictionary_window = DictionaryEditor(
+            self,
+            target,
+            on_saved=self._on_dictionary_saved,
+            example_path=APP_DIR / "dictionary_local.example.json",
+            # 跟着「识别模型」下拉，而不是让用户手选引擎
+            engine=engine_name_for_model_id(self.current_model_id),
+            # 面板里也放一个模型下拉：这个窗口会把主窗口挡住，只在主窗口放的话
+            # 用户在词库界面里够不着，看到的就是「不能切换模型」
+            model_label=self.model_variant_var.get(),
+            model_labels=tuple(MODEL_LABELS[key] for key in MODEL_LABEL_ORDER),
+            on_model_change=self._on_dictionary_model_change,
+        )
+        self._set_status(f"词库：{target}。在面板中保存后，下一场转写生效。")
+
+    def _on_dictionary_saved(self, path: Path) -> None:
+        """Keep memory dictionary in sync after editor save; next session uses it."""
+        try:
+            refreshed = load_config(str(APP_CONFIG_PATH))
+            self.config_data["dictionary"] = refreshed["dictionary"]
+        except Exception as exc:  # noqa: BLE001
+            logger.error("保存后重载词库失败: %s", exc)
+            messagebox.showwarning(
+                "词库已写入文件",
+                f"文件已保存到：\n{path}\n\n但重载进内存失败：{exc}\n"
+                "请在下一场「开始转写」前确认 config / 词库路径正确。",
+            )
+            return
+        self._set_status(f"词库已保存：{path}。下一场转写生效。")
+
+    def open_hotkey_settings(self) -> None:
+        if self._hotkey_window is not None and self._hotkey_window.winfo_exists():
+            self._hotkey_window.lift()
+            self._hotkey_window.focus_set()
+            return
+        current = dict(self.app_config.get("hotkeys") or {})
+        self._hotkey_window = HotkeySettings(
+            self,
+            current,
+            on_apply=self._apply_hotkeys,
+        )
+
+    def _apply_hotkeys(self, hotkeys: dict) -> tuple[bool, str]:
+        """Persist hotkeys, re-register immediately. Returns (ok, message)."""
+        try:
+            save_hotkeys_to_config(hotkeys)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("写入快捷键失败: %s", exc)
+            return False, f"无法写入 config.json：{exc}"
+
+        self.app_config.setdefault("hotkeys", {}).update(
+            {key: str(hotkeys.get(key) or "") for key in ("switch_source", "discord_sync", "toggle_pause", "stop_all")}
+        )
+        self._cleanup_hotkeys()
+        failures = self._register_hotkeys(report_to_user=False)
+        self._refresh_hotkey_hint()
+        if failures:
+            return False, (
+                "配置已保存，但部分快捷键注册失败：\n\n"
+                + "\n".join(failures)
+                + "\n\n已注册的键仍可用；请换一组未占用的组合键。"
+            )
+        self._set_status("快捷键已更新并立即生效。")
+        return True, "快捷键已保存并立即生效（无需重启）。"
 
     def _set_status(self, text: str) -> None:
         """只更新主窗口状态栏；悬浮条保持安静，事件走 _on_transcriber_status。"""
@@ -1635,8 +2177,7 @@ class FlymeetingApp(tk.Tk):
             if self.active:
                 self.stop_all()
             self._cleanup_hotkeys()
-            if self.transcriber:
-                self.transcriber.stop()
+            self._release_server()
             self.recorder.stop()
             self.stream.close()
         except Exception as exc:  # noqa: BLE001

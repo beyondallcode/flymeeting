@@ -20,11 +20,12 @@ from app.model_manager import (
     installed_size,
     is_installed,
 )
+from app.runtime_profile import bind_runtime_profile
 
 
 logger = logging.getLogger(__name__)
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-CONFIG_PATH = PROJECT_DIR / "config.json"
+CONFIG_PATH = bind_runtime_profile(PROJECT_DIR).config
 
 
 def _configured_model_paths(config_path: Path = CONFIG_PATH) -> tuple[str | None, str | None]:

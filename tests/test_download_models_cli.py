@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import re
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -73,8 +74,25 @@ class DownloadModelsCliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         download.assert_not_called()
 
-    def test_no_delete_api_is_exposed(self) -> None:
-        self.assertFalse(hasattr(model_manager, "remove"))
+    def test_cli_has_no_delete_flag_but_manager_supports_remove(self) -> None:
+        """GUI model manager can delete managed installs; CLI stays download/status only.
+
+        The original test asserted model_manager had no `remove` at all. The GUI model
+        manager (#18) needs it, so the line moved: deletion is available to the UI —
+        where it can check "is this the active model", "is a session running", and
+        "is this an external directory" — but must never become a CLI flag, where a
+        typo could wipe a 2GB download with no such context.
+        """
+        self.assertTrue(callable(getattr(model_manager, "remove", None)))
+        # 匹配到 add_argument 的实参就够了，不锁引号样式——原来只查双引号，
+        # 改成单引号写法就能绕过这道守卫。
+        source = Path(download_models.__file__).read_text(encoding="utf-8")
+        for forbidden in ("delete", "--delete", "remove", "--remove"):
+            self.assertNotRegex(
+                source,
+                r"add_argument\(\s*['\"]" + re.escape(forbidden) + r"['\"]",
+                f"CLI must not expose a {forbidden!r} argument",
+            )
 
 
 class EngineDisplayNameTests(unittest.TestCase):

@@ -54,7 +54,7 @@ This table reports **capability**, not proof that every network-capable function
 | URL (overridable via `FLYMEETING_QWEN_MODEL_URL`) | `https://github.com/HaujetZhao/CapsWriter-Offline/releases/download/models/Qwen3-ASR-1.7B-q5_k.zip` |
 | Size (bytes) | `1951570656` |
 | SHA-256 | `f40040fe62a5ef0c09f8699fdbcb30f18bb8ae2bcd515ed4954e1f62b8b0e88f` |
-| Install root | `%PUBLIC%\FlyModels\Qwen3-ASR\` (typically `C:\Users\Public\FlyModels\Qwen3-ASR\`) |
+| Install root | `%PUBLIC%\FlyModels\qwen3-asr-1.7b\` (typically `C:\Users\Public\FlyModels\qwen3-asr-1.7b\`); legacy `Qwen3-ASR\` is recognized read-only for one compatibility cycle |
 
 Source: `QWEN_MODEL_*`, `_download_file`, and `download_qwen` in `app/model_manager.py`.
 

@@ -2,11 +2,11 @@
 
 [English](README_EN.md)
 
-> 当前版本：Windows 开发者预览版 v0.1 系列（最新发布版见 [Releases](https://github.com/beyondallcode/flymeeting/releases/latest)，请从那里获取）。完成标准是陌生用户能够从零安装、下载模型并跑通一场转写；免配置安装版将随后提供。macOS 不在本次发布范围内。
+> 当前版本：Windows 开发者预览版 **v0.2.0** 系列（最新发布版见 [Releases](https://github.com/beyondallcode/flymeeting/releases/latest)）。完成标准是陌生用户能够从零安装、下载模型并跑通一场转写。数据位置与可选性见下文「数据与安全」。macOS 不在本次发布范围内。
 
 Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同时支持系统内录与麦克风，把识别结果直接输入当前光标所在窗口，并以不抢焦点的悬浮条控制整场会议。
 
-默认引擎为 Qwen3-ASR。另有 FunASR（小巧 / 热词增强）与 Whisper 可通过命令行下载，并在 `config.json` 的 `asr.engine`（及 FunASR 的 `model_variant`）中切换。v0.1 无图形化模型管理面板；四模型下载与状态查询统一使用命令行。
+默认引擎为 Qwen3-ASR。主窗口「识别模型」下拉可切换 FunASR（小巧 / 热词增强）、Whisper、Qwen；「模型管理…」支持按需下载、进度与删除。主窗口另有「词库」「快捷键」面板。命令行下载与 `--status` 仍可用。
 
 ## 主要特性
 
@@ -15,7 +15,7 @@ Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同
 - 支持 WASAPI 系统内录和麦克风，会议中可随时切换音源
 - 录音默认不开启，开始前可勾选；转写文稿（MD）同为可选开启
 - 支持私人热词、分引擎替换规则和可选音素纠错
-- 四模型可按需命令行下载；下载一次后全机共用（见下节）
+- 四模型可按需在界面或命令行下载；下载一次后全机共用（见下节）
 
 ## 模型选择
 
@@ -24,7 +24,7 @@ Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同
 | FunASR 小巧快速 | 体积最小、CPU 流畅；热词和替换词的矫正能力弱于热词增强版 | 约 230MB | 低配电脑、日常中文输入 | `.venv\Scripts\python.exe -m app.download_models funasr_standard` | ModelScope 用户级缓存（`~\.cache\modelscope\...`）；下一次、全机共用 |
 | FunASR 热词增强 | 热词、替换词矫正比小巧版强；整体准确率也比 Whisper 高一些 | 约 900MB | 人名、专业术语多，依赖自定义词库 | `.venv\Scripts\python.exe -m app.download_models funasr_contextual` | 同上，ModelScope 用户级缓存；下一次、全机共用 |
 | Whisper 多语言 | 多语言覆盖最广；纯中文准确率不及其他几个 | 约 3GB | 外语和多语言内容 | `.venv\Scripts\python.exe -m app.download_models whisper` | 默认项目 `models\whisper\`（或配置的 `asr.whisper.model_dir` / 公共目录）；框架缓存形态，下一次、全机共用 |
-| Qwen3-ASR 准确率优先 | 中文和中英混说准确率最高，不考虑资源占用时的最优选（作者日常主力） | 约 2GB | 追求中文转写最高准确率，有独显更佳 | `.venv\Scripts\python.exe -m app.download_models qwen` | 机器级共享目录 `C:\Users\Public\FlyModels\Qwen3-ASR\`；下一次、全机共用 |
+| Qwen3-ASR 准确率优先 | 中文和中英混说准确率最高，不考虑资源占用时的最优选（作者日常主力） | 约 2GB | 追求中文转写最高准确率，有独显更佳 | `.venv\Scripts\python.exe -m app.download_models qwen` | 机器级共享目录 `C:\Users\Public\FlyModels\qwen3-asr-1.7b\`；下一次、全机共用 |
 
 以上“特点”来自作者数月日常使用的实际体验，不同麦克风和口音下可能有差异，供选择参考。会议转写与键盘听写共用同一套引擎，实测结论同样适用。
 
@@ -34,7 +34,7 @@ Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同
 .\.venv\Scripts\python.exe -m app.download_models --status
 ```
 
-切换引擎时编辑 `config.json`（由 `config.example.json` 复制）：
+**推荐在主窗口切换**：选择「识别模型」后，程序会停止当前引擎、加载新模型并写回 `config.json`（转写进行中须先停止）。词库面板会跟着切到对应引擎的表；音素纠错表与引擎无关。也可手改 `config.json`（由 `config.example.json` 复制）：
 
 | 选用模型 | `asr.engine` | 其他 |
 | --- | --- | --- |
@@ -43,14 +43,14 @@ Flymeeting 是一款面向 Windows 会议场景的本地语音转写工具：同
 | FunASR 小巧 | `"funasr"` | `"model_variant": "standard"` |
 | FunASR 热词增强 | `"funasr"` | `"model_variant": "contextual"` |
 
-修改引擎后需重启 Flymeeting。v0.1 不提供主窗口图形化模型面板；图形化选型与进度条计划在后续版本提供。
+未安装的模型被选中时会拦截并提示打开「模型管理…」，**不会在后台偷偷下载**。外部目录里的模型只脱管、不删文件。
 
 发布模型采用固定版本策略，不会静默追随上游最新包。Qwen 下载器锁定 CapsWriter-Offline 的 **Q5_K** 压缩包：**固定 URL、固定大小（1 951 570 656 字节）与固定 SHA-256**（`app/model_manager.py` 中的 `QWEN_MODEL_URL` / `QWEN_MODEL_SIZE` / `QWEN_MODEL_SHA256`）。校验失败会删除损坏临时文件并报错。FunASR 通过 ModelScope 拉取 `funasr_config` 中声明的 revision；Whisper 使用代码内锁定的 Hugging Face 模型 id 与 revision。
 
 ## 与 Flyping 的关系
 
 1. **独立可用**：Flymeeting 是独立软件，不需要安装 Flyping。
-2. **同装时共享 Qwen 模型（约省 2GB）**：两产品使用同一套 Qwen3-ASR 三文件（`qwen3_asr_encoder_frontend.onnx`、`qwen3_asr_encoder_backend.onnx`、`qwen3_asr_llm.gguf`）。若已安装 Flyping 并下载过 Qwen，可在 Flymeeting 的 `config.json` 中把 `asr.qwen.model_dir` 指向 Flyping 的模型目录，无需重复下载；也可把三文件放到 `C:\Users\Public\FlyModels\Qwen3-ASR\` 供 Flymeeting 自动查找。**请如实注意**：当前版本的 Flyping **尚未**读取 `FlyModels` 公共目录，共享方向是「Flymeeting 借用 Flyping 已有模型」（用 `model_dir` 指路），反向（Flyping 自动读公共目录）需等 Flyping 后续版本。
+2. **同装时共享 Qwen 模型（约省 2GB）**：两产品使用同一套 Qwen3-ASR 三文件（`qwen3_asr_encoder_frontend.onnx`、`qwen3_asr_encoder_backend.onnx`、`qwen3_asr_llm.gguf`）。规范共享目录是 `C:\Users\Public\FlyModels\qwen3-asr-1.7b\`；一个兼容周期内仍只读识别旧目录 `Qwen3-ASR\`。已有旧目录会原地复用，不复制、不搬移、不重下、不自动删除。若 Flyping 的模型在其他位置，也可用 `asr.qwen.model_dir` 显式指向。
 3. **同装时共享词库**：两产品词库 JSON 字段结构相同（`hotwords`、`hotwords_whisper`、`hotwords_phoneme`、`replacements` / `replacements_whisper` / `replacements_qwen` 等）。把 Flymeeting `config.json` 的 `dictionary.path` 指向与 Flyping 同一份词库文件，即可一处维护、两边生效。
 
 ## 环境与硬件要求
@@ -120,7 +120,7 @@ cd Flymeeting
 下载量约 1.9 GB，来源是 [CapsWriter-Offline 的 Models 发布页](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models)。下载器会校验固定大小与 SHA-256，将三文件**拍平**安装到机器共享目录：
 
 ```text
-C:\Users\Public\FlyModels\Qwen3-ASR\
+C:\Users\Public\FlyModels\qwen3-asr-1.7b\
 ├── qwen3_asr_encoder_frontend.onnx
 ├── qwen3_asr_encoder_backend.onnx
 └── qwen3_asr_llm.gguf
@@ -128,17 +128,18 @@ C:\Users\Public\FlyModels\Qwen3-ASR\
 
 下载中断后重新执行同一命令即可续传；校验失败时会删除损坏的临时文件并给出明确错误。
 
-如果自动下载不可用，也可从发布页手工下载 Qwen3-ASR-1.7B（资产名通常带 `q5_k`）。Flymeeting 只识别下面三个固定文件名，且必须**直接平铺**在 `Qwen3-ASR` 目录下（不要多嵌套一层 `Qwen3-ASR-1.7B\`）。也可放到项目内 `models\Qwen3-ASR\`。
+如果自动下载不可用，也可从发布页手工下载 Qwen3-ASR-1.7B（资产名通常带 `q5_k`）。Flymeeting 只识别下面三个固定文件名，且必须**直接平铺**在 `qwen3-asr-1.7b` 目录下（不要多嵌套一层 `Qwen3-ASR-1.7B\`）。也可放到项目内 `models\qwen3-asr-1.7b\`；旧名 `Qwen3-ASR\` 仅作只读兼容。
 
 程序查找顺序：
 
 1. `config.json` 的 `asr.qwen.model_dir`（留空则跳过）
-2. `C:\Users\Public\FlyModels\Qwen3-ASR\`
-3. 项目内 `models\Qwen3-ASR\`
+2. `C:\Users\Public\FlyModels\qwen3-asr-1.7b\`
+3. 项目内 `models\qwen3-asr-1.7b\`
+4. 兼容旧名 `Qwen3-ASR\`（只读复用，不搬移、不删除）
 
 Qwen 官方仓库的原始权重不能直接替代上述 ONNX + GGUF 三文件。
 
-其他引擎见上文「模型选择」；下载完成后修改 `asr.engine` 并重启。
+其他引擎见上文「模型选择」；下载完成后在主窗口「识别模型」下拉里选中即可，无需改配置、也无需重启。
 
 ### 4. 本机配置（`install.bat` 已自动创建，通常无需操作）
 
@@ -169,13 +170,24 @@ Copy-Item .\dictionary_local.example.json "$HOME\FlyVocab\dictionary_local.json"
 
 ### 6. 启动
 
-确保 PowerShell 当前位于项目根目录，然后运行：
+**源码 / 开发树**（已跑过 `install.bat`、存在 `.venv`）在项目根目录执行：
 
 ```powershell
 .\start_meeting.bat
 ```
 
-启动脚本只使用 `.venv\Scripts\python.exe`（隐藏启动用 `pythonw.exe`）。若提示找不到虚拟环境，请先运行 `install.bat`。启动失败时查看黑色终端窗口中的完整报错和 `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log`（可用资源管理器地址栏粘贴该路径）。如果状态栏提示“模型初始化失败”，回到第 3 步检查模型是否已就绪。
+| 入口 | 用途 |
+| --- | --- |
+| `start_meeting_hidden.vbs` | **日用默认（无黑窗）**：无控制台；失败时弹窗并写 `%LOCALAPPDATA%\Flymeeting-launcher.log` |
+| `start_meeting_diagnostic.bat` / `start_meeting.bat` | **诊断入口**：有黑色控制台，失败信息可见；开发与排错首选 |
+
+启动脚本只使用 `.venv\Scripts\python.exe`（隐藏启动用 `pythonw.exe`），**不会**回落系统 Python。若提示找不到虚拟环境，请先运行 `install.bat`。
+
+- 带窗启动失败：阅读黑色终端全文。
+- 隐藏启动“双击无反应”：查看 `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log`（开发树默认数据根可能是 `%LOCALAPPDATA%\Flymeeting-dev\`，见「数据与安全」）。在资源管理器地址栏粘贴路径即可打开。
+- 状态栏提示“模型初始化失败”：回到第 3 步检查模型是否已就绪。
+
+> **发布包（无 `install.bat` 的槽位安装）**使用版本化 runtime（`RUNTIME_ID.txt` + `..\runtimes\...`），不依赖项目 `.venv`。稳定版默认数据根为 `%LOCALAPPDATA%\Flymeeting\`。
 
 ## 使用
 
@@ -187,7 +199,7 @@ Copy-Item .\dictionary_local.example.json "$HOME\FlyVocab\dictionary_local.json"
 4. **开始前先把光标放进目标输入窗口**，例如文档编辑区或聊天输入框。识别文字会打到当前光标处；光标不在目标窗口，文字就会进入错误位置。
 5. 点击 `开始转写`，主窗口会收起，之后使用悬浮条控制本场会议。
 
-主窗口的 `词库` 按钮会打开当前生效的私人词库；若尚未创建，会先生成用户级模板。`打开保存目录` 用于查看本场或默认的录音目录（在数据根目录下，见下文「运行数据目录」）。
+主窗口的 `词库` 按钮会打开当前生效的私人词库；若尚未创建，会先生成用户级模板。`打开保存目录` 用于查看本场或默认的录音目录（在数据根目录下，见下文「数据与安全」）。
 
 悬浮条操作：
 
@@ -219,7 +231,9 @@ WAV 和 Markdown 开关都在点击“开始转写”时读取一次。勾选保
 - `toggle_pause`：暂停或继续转写
 - `stop_all`：结束整场；空字符串表示不注册此热键
 
-组合键采用 `keyboard` Python 包支持的写法，例如 `ctrl+alt+k`、`ctrl+shift+f10`。修改后重启 Flymeeting 生效。热键无响应时，可尝试以管理员身份运行 Flymeeting，或换成没有被其他软件占用的组合键。
+**推荐用主窗口的「快捷键」按钮修改**：填好后点「应用并立即生效」，无需重启；四个键之间重复会被拒绝，注册失败（通常是被其它软件占用）也会当场提示。手改 `config.json` 同样可行，但需重启才生效。
+
+组合键采用 `keyboard` Python 包支持的写法，例如 `ctrl+alt+k`、`ctrl+shift+f10`。热键无响应时，可尝试以管理员身份运行 Flymeeting，或换成没有被其他软件占用的组合键。
 
 ## 与语音软件联动
 
@@ -228,8 +242,8 @@ Flymeeting 可以和 Discord、Teams、飞书、Zoom 等支持全局快捷键的
 以 `ctrl+alt+m` 为例：
 
 1. 在语音软件的键位设置中，把“切换静音/发言”设置为 `ctrl+alt+m`。
-2. 在 Flymeeting 的 `config.json` 中，把 `hotkeys.switch_source` 设置为 `"ctrl+alt+m"`。
-3. 重启 Flymeeting，开会时先让 Flymeeting 使用系统内录。
+2. 在 Flymeeting 主窗口点「快捷键」，把「切音源」填成 `ctrl+alt+m`，点「应用并立即生效」。
+3. 开会时先让 Flymeeting 使用系统内录。
 4. 按一下组合键：语音软件开麦，同时 Flymeeting 切到麦克风转写自己的发言。
 5. 再按一下：语音软件闭麦，同时 Flymeeting 切回内录继续转写会议声音。
 
@@ -247,22 +261,41 @@ Flymeeting 可以和 Discord、Teams、飞书、Zoom 等支持全局快捷键的
 
 也可以把 `ffmpeg.exe` 所在目录加入 Windows `PATH`。ffmpeg 不随本仓库分发；未安装时点击导出会失败，并明确提示应放置的 `tools\ffmpeg.exe` 路径。缺少 ffmpeg 不影响转写或 WAV 录音。
 
-## 运行数据目录
+## 数据与安全
 
-日志、录音（WAV）和转写稿（MD）**不再写入代码仓库目录**，而写在用户数据目录下：
+> 本章回答：数据存哪、能不能改、会不会上网、日志会不会记下会议原话。更细的联网调用点见 [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md)。
+
+### 本地优先
+
+- 会议采集、模型推理、文字规则和上屏**全部在本机完成**，不把会议音频或识别正文上传到云端 ASR 服务。
+- 录音（WAV）和转写稿（Markdown）**默认关闭**；只有你在开始前勾选对应开关后才会写入磁盘。
+- 私人词库、配置和日志不会随程序自动外传；分享 `install.log` 或诊断日志前请先自行脱敏。
+
+### 数据位置与可选性（对照表）
+
+下表以**稳定版（stable）日常安装**为准。源码开发树 / 候选版（candidate）使用独立数据根，避免开发与验收写进你的日用数据（见下节「运行 profile」）。
+
+| 数据 | 默认位置 | 可选？ | 说明 |
+| --- | --- | --- | --- |
+| **识别模型** | `C:\Users\Public\FlyModels\`（与飞拼共享；装过不重下） | **可改**：`config.json` 中 `asr.qwen.model_dir` / `asr.whisper.model_dir` 可指定目录 | **三级查找**（先命中先用）：① config 指定路径 → ② 共享库 `FlyModels\<模型名>` → ③ 程序目录 `models\<模型名>`（candidate 不落第三级）。FunASR 默认落在 ModelScope 用户缓存 `~\.cache\modelscope\...`，由 CLI/模型管理下载，不在 `FlyModels` 下 |
+| **私人词库** | `%USERPROFILE%\FlyVocab\dictionary_local.json` | **可改**：`config.json` 的 `dictionary.path`，或环境变量 `FLYMEETING_DICTIONARY_PATH` | 字段与飞拼兼容，可指向同一文件共用。candidate / 开发 profile **强制**用各自数据根内的 `dictionary_local.json`，不可改到共享词库（fail-closed） |
+| **录音 WAV** | `{data_root}\records\YYYY-MM-DD\` | **可关**：默认不录音；勾选「开始时录音」才写 | 可选开启；与转写开关互不影响 |
+| **转写文稿 MD** | 正常场次与录音同场在 `records\YYYY-MM-DD\`；无场次路径时兜底 `{data_root}\transcripts\` | **可关**：默认不保存；勾选「保存转写文稿」才写 | 可选开启 |
+| **日志** | `{data_root}\logs\`（如 `flyping_meeting.log`） | 随 `data_root` 搬家；子目录名固定 | 只记元数据，不记正文（见下） |
+| **配置 `config.json`** | 稳定版：`%LOCALAPPDATA%\Flymeeting\config.json` | 随 `data_root` 绑定；**勿提交 Git** | 源码树首次 `install.bat` 也会在项目根放模板；**运行时以 profile 绑定的数据根为准** |
+| **数据根整体** | `%LOCALAPPDATA%\Flymeeting\` | **可改**：`config.json` 的 `data_root`（支持 `%VAR%` 与 `~`） | 其下固定 `logs` / `records` / `transcripts`（及 state/temp 等），**不可把三类子目录拆到不同盘**；改 `data_root` = 整体搬家 |
 
 ```text
-%LOCALAPPDATA%\Flymeeting\
-  logs\           # 应用日志（flyping_meeting.log 等）
-  records\        # 勾选「开始时录音」后的 WAV，按日期分子目录
-  transcripts\    # 无场次路径时的转写稿兜底目录（正常场次 MD 与录音同场存在 records\日期\）
+%LOCALAPPDATA%\Flymeeting\          ← 默认 data_root（稳定版）
+  config.json
+  logs\
+  records\YYYY-MM-DD\               ← 勾选后的 WAV / 场次 MD
+  transcripts\                      ← 无场次路径时的 MD 兜底
 ```
 
-在资源管理器地址栏粘贴 `%LOCALAPPDATA%\Flymeeting` 即可打开。主窗口「打开保存目录」/ 悬浮条「目录」打开的是其中的 `records`（有本场会话时打开当日子目录）。
+在资源管理器地址栏粘贴 `%LOCALAPPDATA%\Flymeeting` 即可打开。主窗口「打开保存目录」/ 悬浮条「目录」打开的是 `records`（有本场时打开当日子目录）。
 
-### 自定义 `data_root`
-
-在 `config.json` 中设置单个可选字段（支持 `%VAR%` 与 `~` 展开，与 `dictionary.path` 相同）：
+自定义数据根示例：
 
 ```json
 {
@@ -270,20 +303,56 @@ Flymeeting 可以和 Discord、Teams、飞书、Zoom 等支持全局快捷键的
 }
 ```
 
-留空或不写则使用默认 `%LOCALAPPDATA%\Flymeeting`。其下固定三个子目录 `logs` / `records` / `transcripts`，**不要**把 `data_root` 指到 OneDrive、iCloud 或其他云同步文件夹——录音和转写稿会被同步上云。
+### 与飞拼共用模型库
+
+Qwen3-ASR 三文件与飞拼相同，默认落在机器级目录：
+
+```text
+C:\Users\Public\FlyModels\qwen3-asr-1.7b\
+  qwen3_asr_encoder_frontend.onnx
+  qwen3_asr_encoder_backend.onnx
+  qwen3_asr_llm.gguf
+```
+
+飞会下载器只写上述规范目录，并在查找时优先规范名、随后只读互认旧目录 `Qwen3-ASR\`。已有约 2GB 权重不会被复制、搬移、重下或自动删除；也可在 `asr.qwen.model_dir` 显式指向对方已有目录。本次命名变更只落飞会侧，飞拼行为以其版本文档为准。
+
+### 模型下载来源（仅用户主动触发）
+
+| 引擎 | 来源 | 固定策略 |
+| --- | --- | --- |
+| **Qwen3-ASR** | GitHub [CapsWriter-Offline Models](https://github.com/HaujetZhao/CapsWriter-Offline/releases/tag/models) 的 Q5_K 压缩包 | 固定 URL、固定大小（1 951 570 656 字节）、固定 SHA-256；校验失败删除临时文件 |
+| **FunASR**（小巧 / 热词增强） | ModelScope（`modelscope` 包，`funasr_config` 声明的 revision，默认 `v2.0.5`） | 按需 CLI/模型管理下载；推理路径**不**自动 `snapshot_download` |
+| **Whisper** | Hugging Face：`XA9/Belle-faster-whisper-large-v3-zh-punct`（revision 钉在代码内） | 本地不完整时引擎可能允许在线补全；装齐后可离线 |
+
+未安装的模型被选中时会拦截并提示打开「模型管理…」，**不会在后台偷偷下载**。
+
+### 日志脱敏（v0.1.3 起）
+
+日志只记录字数、规则名、设备名、耗时、路径形态等元数据，**不记录转写正文或词库词条**。音频路径与部分异常文本已脱敏；第三方 llama.cpp 的 INFO/DEBUG 默认关闭。诊断时请先脱敏，**不要**把日志贴到公开 Issue 或评论。`install.log` 含本机路径与用户名，分享前请检查。
+
+### 云同步与 OneDrive
+
+- **不要**把 `data_root` 指到 OneDrive、iCloud 或其他云同步文件夹——录音和转写稿会被同步上云，且同步冲突可能损坏文件。
+- 创建数据目录失败时，程序会提示检查 `data_root` 可写性，并明确建议勿指向云同步目录。
+- `install.bat` 若发现项目路径在 OneDrive 下会给出警告（同步可能破坏安装）。
+
+### 运行 profile（源码 / 候选 / 稳定）
+
+| Profile | 如何进入 | 默认数据根 | 默认词库 |
+| --- | --- | --- | --- |
+| **stable** | 无 `.git` / 无开发标记的发布目录 | `%LOCALAPPDATA%\Flymeeting` | `~\FlyVocab\dictionary_local.json` |
+| **development** | 含 `.git`、`.flymeeting-development` 或（启动器侧）`install.bat` | `%LOCALAPPDATA%\Flymeeting-dev` | 数据根内 `dictionary_local.json`（不可改到共享词库） |
+| **candidate** | 含 `.flymeeting-candidate` | `%LOCALAPPDATA%\Flymeeting-candidate` | 同上，强制候选数据根内 |
+
+开发与候选在越界时**拒启**（fail-closed），避免误读稳定版配置或真词库。
 
 ### 从旧版本手动迁移
 
-若你曾在项目目录下使用过 v0.1.0，仓库里可能仍有旧的 `logs\`、`records\`、`transcripts\`。本版本**不提供自动迁移**。请自行把需要保留的文件剪切到新位置对应子目录，确认无误后再删除仓库内旧文件夹。`.gitignore` 仍忽略这三条路径，作为兜底防护。
+若你曾在项目目录下使用过 v0.1.0，仓库里可能仍有旧的 `logs\`、`records\`、`transcripts\`。本版本**不提供自动迁移**。请自行把需要保留的文件剪切到新 `data_root` 对应子目录，确认无误后再删除仓库内旧文件夹。`.gitignore` 仍忽略这三条路径，作为兜底防护。
 
-## 隐私与本地数据
+### 网络行为（摘要）
 
-- 会议采集、模型推理、文字处理和上屏均在本机完成
-- 录音和文稿仅在勾选相应开关后写入数据目录的 `records\YYYY-MM-DD\`
-- 日志写入 `%LOCALAPPDATA%\Flymeeting\logs\flyping_meeting.log`（或 `{data_root}\logs\`）：只记录字数、规则名、路径、设备名与耗时等元数据，**不记录转写正文或词库词条**；可贴到 Issues 时仍请自行复查
-- `config.json` 仍在项目目录内（已被 Git 排除）；词库默认可在用户级路径
-- 私人词库不会上传；日志只记录词库路径和条目数量，不记录词条内容
-- **网络行为（摘要）**：本软件主动联网的时机只有安装依赖（`pip`）、用户按需用 CLI 下载所选模型（Qwen 从 GitHub 拉取固定大小/SHA 的压缩包，FunASR 走 ModelScope，Whisper 走 Hugging Face），以及在选用 Whisper 且本地模型文件不全时可能联网补下。默认 Qwen3-ASR 等引擎在模型已就绪后，**转写推理全程离线**。日常开会转写不向外部上传音频与识别文字。更细的调用点清单、权重格式说明与可选防火墙封锁方案见 [`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md)（英文版 [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md)）
+主动联网的时机只有：安装依赖（`pip`）、用户按需下载所选模型（上表来源），以及选用 Whisper 且本地文件不全时可能联网补下。模型就绪后，**默认 Qwen3-ASR 转写推理全程离线**。日常开会不向外部上传音频与识别文字。完整调用点、权重格式与可选防火墙方案：[`security/NETWORK_AUDIT_CN.md`](security/NETWORK_AUDIT_CN.md) / [`security/NETWORK_AUDIT.md`](security/NETWORK_AUDIT.md)。
 
 ## 致谢
 
